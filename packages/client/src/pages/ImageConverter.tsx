@@ -46,6 +46,7 @@ import {
   Square,
 } from "lucide-react"
 import { AppHeader } from "@/components/AppHeader"
+import { uniqueFileName } from "@/lib/captureFileName"
 import { SitemapCaptureModal } from "@/components/SitemapCaptureModal"
 import { useToolkitApi, takeToolkitFiles, TOOLKIT_QUEUE_EVENT } from "@/lib/toolkitApi"
 import { BorderShadowCard } from "@/components/image-toolkit/BorderShadowCard"
@@ -959,13 +960,15 @@ export function ImageConverter() {
       const zip = new JSZip()
       // One file that cannot be made must not cost the user the rest of the set.
       const saved = new Map<ImageItem["id"], string>()
+      // Two images with one name would overwrite each other in the ZIP, so repeats are numbered.
+      const takenNames = new Set<string>()
       const failed: string[] = []
       const fellBack: string[] = []
       for (let i = 0; i < images.length; i++) {
         const img = images[i]!
         try {
           const blob = await exportItem(img, outputFormat, quality)
-          const name = exportName(img, blob)
+          const name = uniqueFileName(exportName(img, blob), takenNames)
           zip.file(name, blob)
           saved.set(img.id, name)
           if (fellBackFromWebP(blob)) fellBack.push(name)

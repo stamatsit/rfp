@@ -7,6 +7,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react"
 import localforage from "localforage"
+import { captureFileName } from "@/lib/captureFileName"
 import {
   Globe,
   X,
@@ -1229,12 +1230,7 @@ export function SitemapCaptureModal({ open, onClose, addFiles }: SitemapCaptureM
           const { blob, stored, captureId } = await captureViaApi(row.url, row.viewport, signal)
           const thumbBlob = blob
 
-          const host = (() => {
-            try { return new URL(row.url).hostname.replace(/^www\./, "") } catch { return "page" }
-          })()
-          const ts = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)
-          const suffix = row.viewport === "mobile" ? "-mobile" : ""
-          const file = new File([blob], `${host}${suffix}-${ts}.png`, { type: "image/png" })
+          const file = new File([blob], captureFileName(row.url, row.viewport), { type: "image/png" })
           addFiles([file])
           updateRow(row.id, { status: "done", thumbBlob, stored, captureId })
           return
@@ -1331,12 +1327,7 @@ export function SitemapCaptureModal({ open, onClose, addFiles }: SitemapCaptureM
         }
         try {
           const { blob, stored, captureId } = await captureViaApi(row.url, row.viewport, signal)
-          const host = (() => {
-            try { return new URL(row.url).hostname.replace(/^www\./, "") } catch { return "page" }
-          })()
-          const ts = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)
-          const suffix = row.viewport === "mobile" ? "-mobile" : ""
-          const file = new File([blob], `${host}${suffix}-${ts}.png`, { type: "image/png" })
+          const file = new File([blob], captureFileName(row.url, row.viewport), { type: "image/png" })
           addFiles([file])
           updateRow(row.id, { status: "done", thumbBlob: blob, stored, captureId })
           return
@@ -1409,12 +1400,7 @@ export function SitemapCaptureModal({ open, onClose, addFiles }: SitemapCaptureM
           }
           try {
             const { blob, stored, captureId } = await captureViaApi(row.url, row.viewport, controller.signal)
-            const host = (() => {
-              try { return new URL(row.url).hostname.replace(/^www\./, "") } catch { return "page" }
-            })()
-            const ts = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)
-            const suffix = row.viewport === "mobile" ? "-mobile" : ""
-            const file = new File([blob], `${host}${suffix}-${ts}.png`, { type: "image/png" })
+            const file = new File([blob], captureFileName(row.url, row.viewport), { type: "image/png" })
             addFiles([file])
             updateRow(rowId, { status: "done", thumbBlob: blob, stored, captureId })
             return
@@ -1489,12 +1475,7 @@ export function SitemapCaptureModal({ open, onClose, addFiles }: SitemapCaptureM
         }
         try {
           const { blob, stored, captureId } = await captureViaApi(row.url, row.viewport, signal)
-          const host = (() => {
-            try { return new URL(row.url).hostname.replace(/^www\./, "") } catch { return "page" }
-          })()
-          const ts = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)
-          const suffix = row.viewport === "mobile" ? "-mobile" : ""
-          const file = new File([blob], `${host}${suffix}-${ts}.png`, { type: "image/png" })
+          const file = new File([blob], captureFileName(row.url, row.viewport), { type: "image/png" })
           addFiles([file])
           updateRow(row.id, { status: "done", thumbBlob: blob, stored, captureId })
           return
