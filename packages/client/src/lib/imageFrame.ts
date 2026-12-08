@@ -348,6 +348,29 @@ const FORMAT_MIME: Record<FrameOutputFormat, string> = {
   jpeg: "image/jpeg",
 }
 
+/**
+ * WebP cannot store a picture wider or taller than this. Past it, Chrome on a Mac quietly
+ * cuts the file off at this height and Chrome on Windows refuses, so we never ask for it.
+ */
+export const WEBP_MAX_SIDE = 16383
+
+/** The format a file is really saved in: a WebP too big for the format is saved as PNG. */
+export function exportFormatFor(format: FrameOutputFormat, width: number, height: number): FrameOutputFormat {
+  if (format === "webp" && Math.max(width, height) > WEBP_MAX_SIDE) return "png"
+  return format
+}
+
+const EXT_BY_MIME: Record<string, string> = {
+  "image/webp": "webp",
+  "image/png": "png",
+  "image/jpeg": "jpg",
+}
+
+/** File extension for what the browser actually made, falling back to the format asked for. */
+export function extensionForBlobType(mime: string, requested: FrameOutputFormat): string {
+  return EXT_BY_MIME[mime] ?? (requested === "jpeg" ? "jpg" : requested)
+}
+
 function tooLargeMessage(width: number, height: number): string {
   return `This file would be ${width}×${height}, which is too large for this browser to create. Try smaller output dimensions, or a smaller border or shadow.`
 }
@@ -390,13 +413,14 @@ export async function renderFrameToBlob(options: RenderFrameOptions): Promise<Bl
     source: { x: shrunk.x, y: shrunk.y, width: shrunk.width, height: shrunk.height },
   })
   shrunk.release()
-  const quality = options.format === "webp"
+  const format = exportFormatFor(options.format, layout.fileWidth, layout.fileHeight)
+  const quality = format === "webp"
     ? options.quality / 100
-    : options.format === "jpeg" ? JPEG_QUALITY : undefined
+    : format === "jpeg" ? JPEG_QUALITY : undefined
   return new Promise((resolve, reject) => {
     canvas.toBlob(
       (blob) => (blob ? resolve(blob) : reject(new Error(tooLargeMessage(layout.fileWidth, layout.fileHeight)))),
-      FORMAT_MIME[options.format],
+      FORMAT_MIME[format],
       quality
     )
   })

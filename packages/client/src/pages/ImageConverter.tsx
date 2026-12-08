@@ -57,7 +57,10 @@ import {
 } from "@/components/image-toolkit/FramedPreview"
 import {
   DEFAULT_FRAME,
+  WEBP_MAX_SIDE,
   computeFrameLayout,
+  exportFormatFor,
+  extensionForBlobType,
   isFrameActive,
   loadLastFrame,
   measureEdgeBright,
@@ -451,7 +454,13 @@ export function ImageConverter() {
   const [comparingFrame, setComparingFrame] = useState(false)
   const [edgeBright, setEdgeBright] = useState(false)
   const [exportError, setExportError] = useState<string | null>(null)
+  const [exportNotice, setExportNotice] = useState<string | null>(null)
   const leaveActualSize = useCallback(() => setPreviewActualSize(false), [])
+
+  const clearExportMessages = () => {
+    setExportError(null)
+    setExportNotice(null)
+  }
 
   const reportExportError = (err: unknown) => {
     const message = err instanceof Error ? err.message : ""
@@ -504,6 +513,7 @@ export function ImageConverter() {
   const selectedOutputHeight = selected?.outputHeight
   useEffect(() => {
     setExportError(null)
+    setExportNotice(null)
   }, [selectedId, selectedFrame, selectedOutputWidth, selectedOutputHeight, outputFormat])
 
   const selectedSrc = selected?.src
@@ -834,6 +844,7 @@ export function ImageConverter() {
     format: "webp" | "png" | "jpeg",
     q: number
   ): Promise<Blob> => {
+    format = exportFormatFor(format, width, height)
     if (format === "webp") return convertToWebP(src, width, height, q)
     const mimeMap = { png: "PNG", jpeg: "JPEG" } as const
     return resizeImage(src, width, height, mimeMap[format])
@@ -865,17 +876,30 @@ export function ImageConverter() {
     })
   }
 
-  const formatExt = { webp: "webp", png: "png", jpeg: "jpg" } as const
+  /** Named for what was really saved, so a WebP that had to be PNG ends in .png. */
+  const exportName = (img: ImageItem, blob: Blob) =>
+    `${stripExtension(img.fileName)}.${extensionForBlobType(blob.type, outputFormat)}`
+
+  /** True when the browser made something other than the WebP that was asked for. */
+  const fellBackFromWebP = (blob: Blob) => outputFormat === "webp" && blob.type !== "" && blob.type !== "image/webp"
+
+  /** No names for a single download; a batch names the files that changed. */
+  const webpLimitNote = (names: string[] = []) => {
+    const limit = `${WEBP_MAX_SIDE.toLocaleString()} pixels, the most WebP can hold`
+    if (names.length === 0) return `Saved as PNG instead of WebP: it is taller or wider than ${limit}.`
+    return `Saved as PNG instead of WebP, because they are taller or wider than ${limit}: ${names.join(", ")}`
+  }
 
   // ---- Download single ----
 
   const handleDownloadSingle = async () => {
     if (!selected) return
     setConverting(true)
-    setExportError(null)
+    clearExportMessages()
     try {
       const blob = await exportItem(selected, outputFormat, quality)
-      saveAs(blob, `${stripExtension(selected.fileName)}.${formatExt[outputFormat]}`)
+      saveAs(blob, exportName(selected, blob))
+      if (fellBackFromWebP(blob)) setExportNotice(webpLimitNote())
       updateImage(selected.id, { converted: true, convertedSize: blob.size })
     } catch (err) {
       console.error("Conversion failed:", err)
@@ -892,7 +916,7 @@ export function ImageConverter() {
     setSavingToLibrary(true)
     try {
       const blob = await exportItem(selected, outputFormat, quality)
-      const name = `${stripExtension(selected.fileName)}.${formatExt[outputFormat]}`
+      const name = exportName(selected, blob)
       await toolkit.saveToLibrary(new File([blob], name, { type: blob.type || `image/${outputFormat}` }))
       updateImage(selected.id, { converted: true, convertedSize: blob.size })
     } catch (err) {
@@ -911,7 +935,7 @@ export function ImageConverter() {
       for (let i = 0; i < images.length; i++) {
         const img = images[i]!
         const blob = await exportItem(img, outputFormat, quality)
-        const name = `${stripExtension(img.fileName)}.${formatExt[outputFormat]}`
+        const name = exportName(img, blob)
         await toolkit.saveToLibrary(new File([blob], name, { type: blob.type || `image/${outputFormat}` }))
         updateImage(img.id, { converted: true, convertedSize: blob.size })
         setConvertProgress(i + 1)
@@ -930,31 +954,54 @@ export function ImageConverter() {
   const handleDownloadAll = async () => {
     setConverting(true)
     setConvertProgress(0)
-    setExportError(null)
+    clearExportMessages()
     try {
       const zip = new JSZip()
+      // One file that cannot be made must not cost the user the rest of the set.
+      const saved = new Map<ImageItem["id"], string>()
+      const failed: string[] = []
+      const fellBack: string[] = []
       for (let i = 0; i < images.length; i++) {
         const img = images[i]!
-        const blob = await exportItem(img, outputFormat, quality)
-        zip.file(`${stripExtension(img.fileName)}.${formatExt[outputFormat]}`, blob)
-        updateImage(img.id, { converted: true, convertedSize: blob.size })
+        try {
+          const blob = await exportItem(img, outputFormat, quality)
+          const name = exportName(img, blob)
+          zip.file(name, blob)
+          saved.set(img.id, name)
+          if (fellBackFromWebP(blob)) fellBack.push(name)
+          updateImage(img.id, { converted: true, convertedSize: blob.size })
+        } catch (err) {
+          console.error(`Could not export ${img.fileName}:`, err)
+          failed.push(img.fileName)
+        }
         setConvertProgress(i + 1)
+      }
+      if (saved.size === 0) {
+        throw new Error("None of the files could be exported. Try smaller output dimensions or a different format.")
       }
       // Add metadata CSV if any images have alt text
       const hasAnyAlt = images.some((img) => img.altText.trim())
       if (hasAnyAlt) {
         const csvRows = ["Filename,Alt Text,Width,Height,Format"]
         for (const img of images) {
-          const fn = `${stripExtension(img.fileName)}.${formatExt[outputFormat]}`
+          const fn = saved.get(img.id)
+          if (!fn) continue
           const escaped = img.altText.replace(/"/g, '""')
           // The real file size, which a border and shadow can make larger.
           const framed = isFrameActive(img.frame) ? frameLayoutOf(img) : null
-          csvRows.push(`"${fn}","${escaped}",${framed?.fileWidth ?? img.outputWidth},${framed?.fileHeight ?? img.outputHeight},${outputFormat.toUpperCase()}`)
+          const ext = fn.slice(fn.lastIndexOf(".") + 1)
+          csvRows.push(`"${fn}","${escaped}",${framed?.fileWidth ?? img.outputWidth},${framed?.fileHeight ?? img.outputHeight},${(ext === "jpg" ? "jpeg" : ext).toUpperCase()}`)
         }
         zip.file("metadata.csv", csvRows.join("\n"))
       }
       const zipBlob = await zip.generateAsync({ type: "blob" })
       saveAs(zipBlob, `converted-images-${outputFormat}.zip`)
+      if (fellBack.length > 0) setExportNotice(webpLimitNote(fellBack))
+      if (failed.length > 0) {
+        setExportError(
+          `${failed.length} of ${images.length} files could not be exported and are not in the ZIP: ${failed.join(", ")}`
+        )
+      }
     } catch (err) {
       console.error("Batch conversion failed:", err)
       reportExportError(err)
@@ -1635,29 +1682,35 @@ export function ImageConverter() {
     if (!selected || exportSizes.length === 0) return
     setConverting(true)
     setConvertProgress(0)
-    setExportError(null)
+    clearExportMessages()
     try {
       const zip = new JSZip()
       const baseName = stripExtension(selected.fileName)
-      const ext = formatExt[outputFormat]
+      const extOf = (blob: Blob) => extensionForBlobType(blob.type, outputFormat)
+      const fellBack: string[] = []
 
       // First: include the current output size
       const mainBlob = await exportItem(selected, outputFormat, quality)
       const mainWidth = selectedFrameLayout?.fileWidth ?? selected.outputWidth
       const mainHeight = selectedFrameLayout?.fileHeight ?? selected.outputHeight
-      zip.file(`${baseName}-${mainWidth}x${mainHeight}.${ext}`, mainBlob)
+      const mainName = `${baseName}-${mainWidth}x${mainHeight}.${extOf(mainBlob)}`
+      zip.file(mainName, mainBlob)
+      if (fellBackFromWebP(mainBlob)) fellBack.push(mainName)
       setConvertProgress(1)
 
       // Then: each additional size
       for (let i = 0; i < exportSizes.length; i++) {
         const s = exportSizes[i]!
         const blob = await exportItem(selected, outputFormat, quality, { w: s.w, h: s.h })
-        zip.file(`${baseName}-${s.w}x${s.h}.${ext}`, blob)
+        const name = `${baseName}-${s.w}x${s.h}.${extOf(blob)}`
+        zip.file(name, blob)
+        if (fellBackFromWebP(blob)) fellBack.push(name)
         setConvertProgress(i + 2)
       }
 
       const zipBlob = await zip.generateAsync({ type: "blob" })
       saveAs(zipBlob, `${baseName}-multi-size.zip`)
+      if (fellBack.length > 0) setExportNotice(webpLimitNote(fellBack))
       updateImage(selected.id, { converted: true })
     } catch (err) {
       console.error("Multi-size export failed:", err)
@@ -2908,6 +2961,26 @@ export function ImageConverter() {
                           </span>
                         )}
                       </Button>
+                      {outputFormat === "webp" &&
+                        !exportNotice &&
+                        exportFormatFor(
+                          "webp",
+                          selectedFrameLayout?.fileWidth ?? selected.outputWidth,
+                          selectedFrameLayout?.fileHeight ?? selected.outputHeight
+                        ) !== "webp" && (
+                          <p className="text-[12px] leading-snug text-slate-500 dark:text-slate-400 flex items-start gap-1.5">
+                            <Info size={13} className="flex-shrink-0 mt-0.5" />
+                            <span>
+                              This one will save as PNG: WebP cannot go past {WEBP_MAX_SIDE.toLocaleString()} pixels on a side.
+                            </span>
+                          </p>
+                        )}
+                      {exportNotice && (
+                        <p role="status" className="text-[12px] leading-snug text-amber-700 dark:text-amber-400 flex items-start gap-1.5">
+                          <Info size={13} className="flex-shrink-0 mt-0.5" />
+                          <span>{exportNotice}</span>
+                        </p>
+                      )}
                       {exportError && (
                         <p role="alert" className="text-[12px] leading-snug text-red-600 dark:text-red-400 flex items-start gap-1.5">
                           <AlertCircle size={13} className="flex-shrink-0 mt-0.5" />

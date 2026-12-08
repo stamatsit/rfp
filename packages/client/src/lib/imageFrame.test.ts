@@ -2,8 +2,11 @@ import { describe, it, expect } from "vitest"
 import {
   DEFAULT_FRAME,
   MAX_BORDER_PX,
+  WEBP_MAX_SIDE,
   computeFrameLayout,
   drawFrame,
+  exportFormatFor,
+  extensionForBlobType,
   isEdgeBright,
   isFrameActive,
   normalizeFrame,
@@ -356,5 +359,34 @@ describe("isEdgeBright", () => {
       }
     }
     expect(isEdgeBright(pixels, 8, 8)).toBe(false)
+  })
+})
+
+describe("the WebP size limit", () => {
+  it("is 16,383 pixels a side", () => {
+    expect(WEBP_MAX_SIDE).toBe(16383)
+  })
+
+  it("keeps WebP up to the limit", () => {
+    expect(exportFormatFor("webp", 1179, 16383)).toBe("webp")
+    expect(exportFormatFor("webp", 16383, 1179)).toBe("webp")
+  })
+
+  it("saves as PNG one pixel past the limit, on either side", () => {
+    expect(exportFormatFor("webp", 1179, 16384)).toBe("png")
+    expect(exportFormatFor("webp", 16384, 1179)).toBe("png")
+    expect(exportFormatFor("webp", 1179, 18327)).toBe("png")
+  })
+
+  it("leaves PNG and JPEG alone, which go far taller", () => {
+    expect(exportFormatFor("png", 1179, 18327)).toBe("png")
+    expect(exportFormatFor("jpeg", 1179, 18327)).toBe("jpeg")
+  })
+
+  it("names the file after what was actually saved", () => {
+    expect(extensionForBlobType("image/png", "webp")).toBe("png")
+    expect(extensionForBlobType("image/jpeg", "webp")).toBe("jpg")
+    expect(extensionForBlobType("image/webp", "png")).toBe("webp")
+    expect(extensionForBlobType("", "webp")).toBe("webp")
   })
 })
