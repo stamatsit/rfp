@@ -8,7 +8,7 @@
  * - Banner and testimonial photos are Coe Nursing photos from coe.edu, in the same slots.
  * - Accordions open and close; Figma only shows the closed state.
  */
-import { useState } from "react"
+import { createContext, useContext, useState, type ReactNode } from "react"
 import { ChevronRight } from "lucide-react"
 import type { Accent, DegreeContent } from "./nursingContent"
 import imgIconFacebookStateRest from "./assets/imgIconFacebookStateRest.svg"
@@ -580,22 +580,39 @@ const ACCENT: Record<Accent, string> = {
 const MARK = "outline outline-2 outline-dashed outline-[#F79009] outline-offset-4 rounded-[2px]"
 const MARK_INLINE = "bg-[#FEF0C7] rounded-[2px] shadow-[0_0_0_2px_#FEF0C7]"
 
+/** field path -> text to highlight ("*" outlines the whole element) */
+const HighlightCtx = createContext<Map<string, string[]>>(new Map())
+
 /** Split `*word*` markers into plain and italic-accent segments. */
 function segments(text: string) {
   return text.split(/(\*[^*]+\*)/).filter(Boolean).map((p) => (p.startsWith("*") && p.endsWith("*") ? { t: p.slice(1, -1), i: true } : { t: p, i: false }))
 }
 
-/** Highlight `needle` inside `text` when `on`. */
-function Mark({ text, needle, on }: { text: string; needle: string; on: boolean }) {
-  const at = on ? text.indexOf(needle) : -1
-  if (at < 0) return <>{text}</>
-  return (
-    <>
-      {text.slice(0, at)}
-      <span className={MARK_INLINE}>{needle}</span>
-      {text.slice(at + needle.length)}
-    </>
+function markInline(text: string, needles: string[]): ReactNode {
+  const ns = needles.filter((n) => n !== "*" && n && text.includes(n))
+  if (!ns.length) return text
+  const re = new RegExp(`(${ns.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`)
+  return text.split(re).map((part, i) => (ns.includes(part) ? <span key={i} className={MARK_INLINE}>{part}</span> : part))
+}
+
+/** Plain text slot, highlighted when the checks flag it. */
+function T({ p, children }: { p: string; children: string }) {
+  const needles = useContext(HighlightCtx).get(p) ?? []
+  const body = markInline(children, needles)
+  return needles.includes("*") ? <span className={MARK}>{body || "\u00a0"}</span> : <>{body}</>
+}
+
+/** Heading slot with `*italic*` accents, in the template's two type styles. */
+function H({ p, text, italic, plain }: { p: string; text: string; italic: string; plain: string }) {
+  const needles = useContext(HighlightCtx).get(p) ?? []
+  const parts = segments(text).map((s, i) =>
+    s.i ? (
+      <span key={i} className={`${italic} ${needles.includes(s.t) ? MARK : ""}`}>{s.t}</span>
+    ) : (
+      <span key={i} className={plain}>{markInline(s.t, needles)}</span>
+    ),
   )
+  return needles.includes("*") ? <span className={MARK}>{parts}</span> : <>{parts}</>
 }
 
 function Alert({ text }: { text: string }) {
@@ -627,12 +644,12 @@ function Testimonial({ c }: { c: DegreeContent["testimonial"] }) {
               <img alt="" className="block max-w-none size-full" src={imgVector252} />
             </div>
           </div>
-          <p className="[word-break:break-word] font-['Montserrat'] font-semibold leading-[1.2] relative shrink-0 text-[16px] text-[color:var(--light-gray,#dcddde)] tracking-[1.12px] uppercase whitespace-nowrap">{c.name}</p>
-          <p className="[word-break:break-word] font-['Montserrat'] font-semibold leading-[1.2] min-w-full relative shrink-0 text-[32px] text-[color:var(--white,white)] tracking-[-0.64px] w-[min-content]">{c.quote}</p>
-          <p className="[word-break:break-word] font-['Montserrat'] font-normal leading-[1.5] min-w-full relative shrink-0 text-[18px] text-[color:var(--white,white)] tracking-[-0.36px] w-[min-content]">{c.body}</p>
+          <p className="[word-break:break-word] font-['Montserrat'] font-semibold leading-[1.2] relative shrink-0 text-[16px] text-[color:var(--light-gray,#dcddde)] tracking-[1.12px] uppercase whitespace-nowrap"><T p="testimonial.name">{c.name}</T></p>
+          <p className="[word-break:break-word] font-['Montserrat'] font-semibold leading-[1.2] min-w-full relative shrink-0 text-[32px] text-[color:var(--white,white)] tracking-[-0.64px] w-[min-content]"><T p="testimonial.quote">{c.quote}</T></p>
+          <p className="[word-break:break-word] font-['Montserrat'] font-normal leading-[1.5] min-w-full relative shrink-0 text-[18px] text-[color:var(--white,white)] tracking-[-0.36px] w-[min-content]"><T p="testimonial.body">{c.body}</T></p>
         </div>
         <div className="content-stretch flex items-center justify-center relative rounded-[10px] shrink-0">
-          <p className="[word-break:break-word] font-['Montserrat'] font-semibold leading-[1.5] relative shrink-0 text-[18px] text-[color:var(--white,white)] tracking-[-0.36px] whitespace-nowrap">{c.cta}</p>
+          <p className="[word-break:break-word] font-['Montserrat'] font-semibold leading-[1.5] relative shrink-0 text-[18px] text-[color:var(--white,white)] tracking-[-0.36px] whitespace-nowrap"><T p="testimonial.cta">{c.cta}</T></p>
           <div className="relative shrink-0 size-[20px]">
             <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgChevronRight} />
           </div>
@@ -642,12 +659,12 @@ function Testimonial({ c }: { c: DegreeContent["testimonial"] }) {
   )
 }
 
-function FactFeature({ c, marks }: { c: DegreeContent["facts"]; marks: Set<string> }) {
+function FactFeature({ c }: { c: DegreeContent["facts"] }) {
   return (
     <div className="bg-[var(--white,white)] content-stretch flex flex-col gap-[40px] items-start p-[64px] relative shrink-0 w-full">
       <div className="[word-break:break-word] content-stretch flex flex-col gap-[8px] items-start relative shrink-0 w-full">
-        <p className="font-['Montserrat'] font-semibold leading-[1.2] relative shrink-0 text-[32px] text-[color:var(--crimson,#801)] tracking-[-0.64px] w-full">{c.heading}</p>
-        <p className="font-['Montserrat'] font-normal leading-[1.5] relative shrink-0 text-[18px] text-[color:var(--text,#333)] tracking-[-0.36px] w-full">{c.description}</p>
+        <p className="font-['Montserrat'] font-semibold leading-[1.2] relative shrink-0 text-[32px] text-[color:var(--crimson,#801)] tracking-[-0.64px] w-full"><T p="facts.heading">{c.heading}</T></p>
+        <p className="font-['Montserrat'] font-normal leading-[1.5] relative shrink-0 text-[18px] text-[color:var(--text,#333)] tracking-[-0.36px] w-full"><T p="facts.description">{c.description}</T></p>
       </div>
       <div className="bg-[var(--white,white)] drop-shadow-[0px_4px_15px_#00000040] gap-x-[40px] gap-y-[40px] grid grid-cols-[repeat(2,minmax(0,1fr))] grid-rows-[repeat(3,fit-content(100%))] p-[64px] relative rounded-[10px] shrink-0 w-full">
         {c.items.map((item, i) => {
@@ -658,7 +675,7 @@ function FactFeature({ c, marks }: { c: DegreeContent["facts"]; marks: Set<strin
               <Icon size={72} strokeWidth={0.7} color={ACCENT[item.color]} className="shrink-0" />
               <div className="content-stretch flex flex-col gap-[8px] items-start relative shrink-0">
                 <p className="[word-break:break-word] font-['Montserrat'] font-normal leading-[1.5] relative shrink-0 text-[18px] text-[color:var(--text,#333)] tracking-[-0.36px] w-[491px]">
-                  <Mark text={item.text} needle="95%" on={marks.has("percent")} />
+                  <T p={`facts.items.${i}.text`}>{item.text}</T>
                 </p>
               </div>
             </div>
@@ -671,20 +688,15 @@ function FactFeature({ c, marks }: { c: DegreeContent["facts"]; marks: Set<strin
 
 function Accordions({ c }: { c: DegreeContent["learn"] }) {
   const [open, setOpen] = useState<number | null>(null)
+  const hl = useContext(HighlightCtx)
   const last = c.items.length - 1
   return (
     <div className="bg-[var(--crimson,#801)] content-stretch flex flex-col gap-[40px] items-start justify-center p-[64px] relative shrink-0 w-[1280px]">
       <div className="[word-break:break-word] content-stretch flex flex-col gap-[8px] items-start relative shrink-0 w-[1152px]">
         <p className="font-['Montserrat'] font-semibold leading-[0] relative shrink-0 text-[0px] text-[color:var(--text,#333)] tracking-[-1.2px] w-full">
-          {segments(c.heading).map((s, i) =>
-            s.i ? (
-              <span key={i} className="font-['EB_Garamond'] font-normal italic leading-[40px] text-[54px] text-[color:var(--light-gray,#dcddde)] tracking-[-1.62px]">{s.t}</span>
-            ) : (
-              <span key={i} className="leading-[1.1] text-[46px] text-[color:var(--white,white)] tracking-[-1.38px]">{s.t}</span>
-            ),
-          )}
+          <H p="learn.heading" text={c.heading} italic="font-['EB_Garamond'] font-normal italic leading-[40px] text-[54px] text-[color:var(--light-gray,#dcddde)] tracking-[-1.62px]" plain="leading-[1.1] text-[46px] text-[color:var(--white,white)] tracking-[-1.38px]" />
         </p>
-        <p className="font-['Montserrat'] font-normal leading-[1.5] relative shrink-0 text-[18px] text-white tracking-[-0.36px] w-full">{c.description}</p>
+        <p className="font-['Montserrat'] font-normal leading-[1.5] relative shrink-0 text-[18px] text-white tracking-[-0.36px] w-full"><T p="learn.description">{c.description}</T></p>
       </div>
       <div className="content-stretch flex flex-col items-start relative shrink-0 w-[1152px]">
         {c.items.map((item, i) => (
@@ -697,11 +709,12 @@ function Accordions({ c }: { c: DegreeContent["learn"] }) {
                 <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgChevronDown} />
               </div>
               <div className="content-stretch flex flex-[1_0_0] flex-col items-center justify-center min-w-px relative">
-                <p className="[word-break:break-word] font-['Montserrat'] font-semibold leading-[1.2] relative shrink-0 text-[24px] text-[color:var(--white,white)] tracking-[-0.72px] w-full">{item.title}</p>
+                <p className="[word-break:break-word] font-['Montserrat'] font-semibold leading-[1.2] relative shrink-0 text-[24px] text-[color:var(--white,white)] tracking-[-0.72px] w-full"><T p={`learn.items.${i}.title`}>{item.title}</T></p>
               </div>
             </button>
-            {open === i && (
-              <p className="font-['Montserrat'] font-normal leading-[1.5] text-[18px] text-white tracking-[-0.36px] pl-[56px]">{item.body}</p>
+            {/* flagged bodies open so the highlight is visible */}
+            {(open === i || (hl.get(`learn.items.${i}.body`)?.length ?? 0) > 0) && (
+              <p className="font-['Montserrat'] font-normal leading-[1.5] text-[18px] text-white tracking-[-0.36px] pl-[56px]"><T p={`learn.items.${i}.body`}>{item.body}</T></p>
             )}
           </div>
         ))}
@@ -710,14 +723,14 @@ function Accordions({ c }: { c: DegreeContent["learn"] }) {
   )
 }
 
-function TimelineItem({ year }: { year: { title: string; courses: string[] } }) {
+function TimelineItem({ year, index }: { year: { title: string; courses: string[] }; index: number }) {
   return (
     <div className="content-stretch flex flex-[1_0_0] flex-col gap-[24px] h-full items-start min-w-px relative">
       <TimelinePin className="content-stretch flex flex-col items-center relative shrink-0 w-[24px]" />
       <div className="[word-break:break-word] content-stretch flex flex-col gap-[8px] items-start relative shrink-0 w-full">
         <p className="font-['Montserrat'] font-semibold leading-[1.2] relative shrink-0 text-[22px] text-[color:var(--crimson,#801)] tracking-[-0.44px] w-full">{year.title}</p>
-        {year.courses.map((course) => (
-          <p key={course} className="font-['Montserrat'] font-normal leading-[1.5] relative shrink-0 text-[16px] text-[color:var(--text,#333)] tracking-[-0.16px] w-full">{course}</p>
+        {year.courses.map((course, i) => (
+          <p key={i} className="font-['Montserrat'] font-normal leading-[1.5] relative shrink-0 text-[16px] text-[color:var(--text,#333)] tracking-[-0.16px] w-full"><T p={`plan.years.${index}.courses`}>{course}</T></p>
         ))}
       </div>
     </div>
@@ -728,10 +741,11 @@ export type SectionId = "banner" | "intro" | "facts" | "learn" | "testimonial" |
 
 /**
  * The Coe "Degree Detail" page, 1280px wide, as designed in Figma.
- * `marks` turns on QA highlights for unresolved check ids.
+ * `highlights` maps field paths to text the checks flagged (shown only while Checks is open).
  */
-export function CoeDegreeTemplate({ content: c, marks }: { content: DegreeContent; marks: Set<string> }) {
+export function CoeDegreeTemplate({ content: c, highlights }: { content: DegreeContent; highlights: Map<string, string[]> }) {
   return (
+    <HighlightCtx.Provider value={highlights}>
     <div className="bg-white relative w-[1280px]">
       <div className="content-stretch flex flex-col items-start w-[1280px]">
         <Alert text={c.alert} />
@@ -778,20 +792,14 @@ export function CoeDegreeTemplate({ content: c, marks }: { content: DegreeConten
           </div>
           <div className="content-stretch flex flex-[1_0_0] flex-col gap-[24px] items-start min-h-px pl-[64px] pr-[660px] relative w-full">
             <div className="[word-break:break-word] content-stretch flex flex-col font-['Montserrat'] font-semibold gap-[8px] items-start relative shrink-0 text-[color:var(--light-gray,#dcddde)] w-full">
-              <p className="leading-[1.2] relative shrink-0 text-[16px] tracking-[1.12px] uppercase w-full">{c.banner.format}</p>
+              <p className="leading-[1.2] relative shrink-0 text-[16px] tracking-[1.12px] uppercase w-full"><T p="banner.format">{c.banner.format}</T></p>
               <p className="leading-[0] relative shrink-0 text-[56px] tracking-[-1.12px] w-full">
-                {segments(c.banner.h1).map((s, i) =>
-                  s.i ? (
-                    <span key={i} className="font-['EB_Garamond'] font-normal italic leading-none">{s.t}</span>
-                  ) : (
-                    <span key={i} className="leading-none text-[color:var(--white,white)]">{s.t}</span>
-                  ),
-                )}
+                <H p="banner.h1" text={c.banner.h1} italic="font-['EB_Garamond'] font-normal italic leading-none" plain="leading-none text-[color:var(--white,white)]" />
               </p>
             </div>
-            <p className="[word-break:break-word] font-['Montserrat'] font-normal leading-[1.5] min-w-full relative shrink-0 text-[18px] text-[color:var(--white,white)] tracking-[-0.36px] w-[min-content]">{c.banner.description}</p>
+            <p className="[word-break:break-word] font-['Montserrat'] font-normal leading-[1.5] min-w-full relative shrink-0 text-[18px] text-[color:var(--white,white)] tracking-[-0.36px] w-[min-content]"><T p="banner.description">{c.banner.description}</T></p>
             <div className="bg-[var(--crimson,#801)] content-stretch flex gap-[24px] items-center justify-center px-[32px] py-[16px] relative rounded-[10px] shrink-0">
-              <p className="[word-break:break-word] font-['Montserrat'] font-semibold leading-[1.2] relative shrink-0 text-[16px] text-[color:var(--white,white)] tracking-[1.12px] uppercase whitespace-nowrap">{c.banner.button}</p>
+              <p className="[word-break:break-word] font-['Montserrat'] font-semibold leading-[1.2] relative shrink-0 text-[16px] text-[color:var(--white,white)] tracking-[1.12px] uppercase whitespace-nowrap"><T p="banner.button">{c.banner.button}</T></p>
             </div>
           </div>
         </div>
@@ -818,21 +826,15 @@ export function CoeDegreeTemplate({ content: c, marks }: { content: DegreeConten
 
         <div data-section="intro" className="[word-break:break-word] content-stretch flex flex-col gap-[24px] items-start p-[64px] relative shrink-0 w-[1280px]">
           <p className="font-['Montserrat'] font-semibold leading-[0] relative shrink-0 text-[0px] text-[color:var(--crimson,#801)] tracking-[-1.38px] w-full">
-            {segments(c.intro.h2).map((s, i) =>
-              s.i ? (
-                <span key={i} className={`font-['EB_Garamond'] font-normal italic leading-[40px] text-[54px] text-[color:var(--dark-gray,#636466)] tracking-[-1.62px] ${marks.has("intro-italic") ? MARK : ""}`}>{s.t}</span>
-              ) : (
-                <span key={i} className="leading-[1.1] text-[46px]">{s.t}</span>
-              ),
-            )}
+            <H p="intro.h2" text={c.intro.h2} italic="font-['EB_Garamond'] font-normal italic leading-[40px] text-[54px] text-[color:var(--dark-gray,#636466)] tracking-[-1.62px]" plain="leading-[1.1] text-[46px]" />
           </p>
           <p className="font-['Montserrat'] font-normal leading-[1.5] relative shrink-0 text-[18px] text-[color:var(--text,#333)] tracking-[-0.36px] w-full">
-            <IntroBody text={c.intro.body} marks={marks} />
+            <T p="intro.body">{c.intro.body}</T>
           </p>
         </div>
         <Divider className="bg-[var(--white,white)] content-stretch flex flex-col items-start px-[64px] relative shrink-0 w-[1280px]" />
         <div data-section="facts" className="w-full">
-          <FactFeature c={c.facts} marks={marks} />
+          <FactFeature c={c.facts} />
         </div>
         <div data-section="learn">
           <Accordions c={c.learn} />
@@ -848,7 +850,7 @@ export function CoeDegreeTemplate({ content: c, marks }: { content: DegreeConten
           <img alt="" src={timelineStripes} className="absolute left-0 bottom-0 h-[110px] w-[1280px] rotate-180 pointer-events-none select-none" />
           <div className="content-stretch flex flex-col items-end mb-[-35px] py-[64px] relative rounded-[10px] shrink-0 w-full">
             <div className="content-stretch flex gap-[10px] items-center justify-center pl-[40px] relative shrink-0 w-full">
-              <p className="[word-break:break-word] flex-[1_0_0] font-['Montserrat'] font-semibold leading-[1.1] min-w-px relative text-[46px] text-[color:var(--crimson,#801)] tracking-[-1.38px]">{c.plan.heading}</p>
+              <p className="[word-break:break-word] flex-[1_0_0] font-['Montserrat'] font-semibold leading-[1.1] min-w-px relative text-[46px] text-[color:var(--crimson,#801)] tracking-[-1.38px]"><T p="plan.heading">{c.plan.heading}</T></p>
               <div className="absolute flex h-[64px] items-center justify-center left-[-1px] top-[29px] w-[1152px]">
                 <div className="-scale-y-100 flex-none rotate-180">
                   <div className="h-[64px] relative w-[1152px]">
@@ -867,9 +869,9 @@ export function CoeDegreeTemplate({ content: c, marks }: { content: DegreeConten
                   <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgChevronLeft} />
                 </div>
               </button>
-              {c.plan.years.map((year) => (
+              {c.plan.years.map((year, i) => (
                 <div key={year.title} className="flex flex-[1_0_0] flex-row items-center self-stretch">
-                  <TimelineItem year={year} />
+                  <TimelineItem year={year} index={i} />
                 </div>
               ))}
               <button type="button" className="bg-[var(--crimson,#801)] border-[1.5px] border-[var(--crimson,#801)] border-solid content-stretch cursor-pointer flex items-center justify-center px-[32px] py-[16px] relative rounded-[10px] shrink-0 size-[60px]">
@@ -886,24 +888,24 @@ export function CoeDegreeTemplate({ content: c, marks }: { content: DegreeConten
           <div className="bg-white content-stretch flex gap-[24px] items-start relative shrink-0 w-[1152px]">
             <div className="[word-break:break-word] content-stretch flex flex-[1_0_0] flex-col gap-[24px] items-start min-w-px relative">
               <div className="content-stretch flex flex-col gap-[8px] items-start relative shrink-0 w-full">
-                <p className="font-['Montserrat'] font-semibold leading-[1.2] relative shrink-0 text-[32px] text-[color:var(--crimson,#801)] tracking-[-0.64px] w-[1158px]">{c.careers.h3}</p>
-                <p className="font-['Montserrat'] font-normal leading-[1.5] min-w-full relative shrink-0 text-[18px] text-[color:var(--text,#333)] tracking-[-0.36px] w-[min-content]">{c.careers.body}</p>
+                <p className="font-['Montserrat'] font-semibold leading-[1.2] relative shrink-0 text-[32px] text-[color:var(--crimson,#801)] tracking-[-0.64px] w-[1158px]"><T p="careers.h3">{c.careers.h3}</T></p>
+                <p className="font-['Montserrat'] font-normal leading-[1.5] min-w-full relative shrink-0 text-[18px] text-[color:var(--text,#333)] tracking-[-0.36px] w-[min-content]"><T p="careers.body">{c.careers.body}</T></p>
               </div>
               <div className="content-stretch flex flex-col gap-[8px] items-start justify-center relative shrink-0 w-[774px]">
-                <p className="font-['Montserrat'] font-semibold leading-[1.2] relative shrink-0 text-[24px] text-[color:var(--crimson,#801)] tracking-[-0.72px] w-[258px]">{c.careers.pathsHeading}</p>
+                <p className="font-['Montserrat'] font-semibold leading-[1.2] relative shrink-0 text-[24px] text-[color:var(--crimson,#801)] tracking-[-0.72px] w-[258px]"><T p="careers.pathsHeading">{c.careers.pathsHeading}</T></p>
                 <div className="font-['Montserrat'] font-normal leading-[0] min-w-full relative shrink-0 text-[18px] text-[color:var(--text,#333)] tracking-[-0.36px] w-[min-content]">
                   {c.careers.paths.map((p, i) => (
-                    <p key={p} className={`leading-[1.5] ${i < c.careers.paths.length - 1 ? "mb-0" : ""}`}>{p}</p>
+                    <p key={i} className={`leading-[1.5] ${i < c.careers.paths.length - 1 ? "mb-0" : ""}`}><T p="careers.paths">{p}</T></p>
                   ))}
                 </div>
               </div>
               <div className="content-stretch flex flex-col gap-[8px] items-start justify-center relative shrink-0 w-[774px]">
                 <p className={`font-['Montserrat'] font-semibold leading-[1.2] relative shrink-0 text-[24px] text-[color:var(--crimson,#801)] tracking-[-0.72px] w-full`}>
-                  <Mark text={c.careers.outcomesHeading} needle=" and " on={marks.has("ampersand")} />
+                  <T p="careers.outcomesHeading">{c.careers.outcomesHeading}</T>
                 </p>
                 <div className="font-['Montserrat'] font-normal leading-[0] relative shrink-0 text-[18px] text-[color:var(--text,#333)] tracking-[-0.36px] w-full">
                   {c.careers.outcomes.map((o, i) => (
-                    <p key={o} className={`leading-[1.5] ${i < c.careers.outcomes.length - 1 ? "mb-0" : ""}`}>{o}</p>
+                    <p key={i} className={`leading-[1.5] ${i < c.careers.outcomes.length - 1 ? "mb-0" : ""}`}><T p="careers.outcomes">{o}</T></p>
                   ))}
                 </div>
               </div>
@@ -920,8 +922,8 @@ export function CoeDegreeTemplate({ content: c, marks }: { content: DegreeConten
           <div className="content-stretch flex flex-col gap-[40px] items-start relative shrink-0">
             <div className="content-stretch flex flex-col gap-[24px] items-start relative shrink-0 w-[1152px]">
               <div className="[word-break:break-word] content-stretch flex flex-col gap-[8px] items-start relative shrink-0 w-full">
-                <p className={`font-['Montserrat'] font-semibold leading-[1.2] relative shrink-0 text-[32px] text-[color:var(--crimson,#801)] tracking-[-0.64px] w-full ${marks.has("title-case") ? MARK : ""}`}>{c.faculty.heading}</p>
-                <p className="font-['Montserrat'] font-normal leading-[1.5] relative shrink-0 text-[18px] text-[color:var(--text,#333)] tracking-[-0.36px] w-full">{c.faculty.description}</p>
+                <p className={`font-['Montserrat'] font-semibold leading-[1.2] relative shrink-0 text-[32px] text-[color:var(--crimson,#801)] tracking-[-0.64px] w-full`}><T p="faculty.heading">{c.faculty.heading}</T></p>
+                <p className="font-['Montserrat'] font-normal leading-[1.5] relative shrink-0 text-[18px] text-[color:var(--text,#333)] tracking-[-0.36px] w-full"><T p="faculty.description">{c.faculty.description}</T></p>
               </div>
             </div>
             <div className="content-stretch flex gap-[24px] items-start relative shrink-0 w-[1152px]">
@@ -932,12 +934,12 @@ export function CoeDegreeTemplate({ content: c, marks }: { content: DegreeConten
                   className={`border border-solid content-stretch flex flex-[1_0_0] flex-col gap-[24px] items-start min-w-px p-[24px] relative rounded-[10px] ${i < c.faculty.cards.length - 1 ? "self-stretch" : ""}`}
                 >
                   {card.kind === "stat" ? (
-                    <p style={{ color: ACCENT[card.color] }} className="[word-break:break-word] font-['Figtree'] font-medium leading-none relative shrink-0 text-[72px] tracking-[-1.44px] w-full">{card.value}</p>
+                    <p style={{ color: ACCENT[card.color] }} className="[word-break:break-word] font-['Figtree'] font-medium leading-none relative shrink-0 text-[72px] tracking-[-1.44px] w-full"><T p={`faculty.cards.${i}.value`}>{card.value}</T></p>
                   ) : (
                     <card.icon size={72} strokeWidth={0.7} color={ACCENT[card.color]} className="shrink-0" />
                   )}
                   <div className="content-stretch flex flex-col gap-[8px] items-center justify-center relative shrink-0 w-full">
-                    <p className="[word-break:break-word] font-['Montserrat'] font-normal leading-[1.5] relative shrink-0 text-[16px] text-[color:var(--text,#333)] tracking-[-0.16px] w-full">{card.text}</p>
+                    <p className="[word-break:break-word] font-['Montserrat'] font-normal leading-[1.5] relative shrink-0 text-[16px] text-[color:var(--text,#333)] tracking-[-0.16px] w-full"><T p={`faculty.cards.${i}.text`}>{card.text}</T></p>
                   </div>
                 </div>
               ))}
@@ -945,7 +947,7 @@ export function CoeDegreeTemplate({ content: c, marks }: { content: DegreeConten
           </div>
           <div className="content-stretch flex flex-col items-start relative rounded-[10px] shrink-0">
             <div className="content-stretch flex items-center relative shrink-0">
-              <p className="[word-break:break-word] font-['Montserrat'] font-semibold leading-[1.5] relative shrink-0 text-[18px] text-[color:var(--crimson,#801)] tracking-[-0.36px] whitespace-nowrap">{c.faculty.link}</p>
+              <p className="[word-break:break-word] font-['Montserrat'] font-semibold leading-[1.5] relative shrink-0 text-[18px] text-[color:var(--crimson,#801)] tracking-[-0.36px] whitespace-nowrap"><T p="faculty.link">{c.faculty.link}</T></p>
               <div className="relative shrink-0 size-[20px]">
                 <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgChevronRight3} />
               </div>
@@ -959,18 +961,6 @@ export function CoeDegreeTemplate({ content: c, marks }: { content: DegreeConten
         <FooterDefault className="content-stretch flex flex-col isolate items-start relative shrink-0 w-full" />
       </div>
     </div>
-  )
-}
-
-function IntroBody({ text, marks }: { text: string; marks: Set<string> }) {
-  const oxford = marks.has("oxford-comma") ? "mentorship, and" : null
-  const admissions = marks.has("admission") ? "Admissions" : null
-  const needles = [oxford, admissions].filter((n): n is string => !!n && text.includes(n))
-  if (!needles.length) return <>{text}</>
-  const re = new RegExp(`(${needles.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`)
-  return (
-    <>
-      {text.split(re).map((part, i) => (needles.includes(part) ? <span key={i} className={MARK_INLINE}>{part}</span> : <span key={i}>{part}</span>))}
-    </>
+    </HighlightCtx.Provider>
   )
 }

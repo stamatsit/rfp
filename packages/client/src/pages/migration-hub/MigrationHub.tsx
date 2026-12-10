@@ -64,7 +64,7 @@ export function MigrationHub() {
   const [toastMsg, setToastMsg] = useState<string | null>(null)
   useEffect(() => {
     if (!toastMsg) return
-    const t = setTimeout(() => setToastMsg(null), 2000)
+    const t = setTimeout(() => setToastMsg(null), 3200)
     return () => clearTimeout(t)
   }, [toastMsg])
 
@@ -130,7 +130,7 @@ export function MigrationHub() {
         <div className="animate-fade-in">
           {tab === "process" && <ProcessMap onNavigate={setTab} />}
           {tab === "overview" && <ProjectHub onNavigate={setTab} />}
-          {tab === "editor" && <CopyEditor copyToClipboard={copyToClipboard} />}
+          {tab === "editor" && <CopyEditor copyToClipboard={copyToClipboard} notify={setToastMsg} onNavigate={setTab} />}
           {tab === "client" && <ClientReview />}
           {tab === "queue" && <BuildQueue copyToClipboard={copyToClipboard} onNavigate={setTab} />}
           {tab === "rulebook" && <RulebookHelp />}

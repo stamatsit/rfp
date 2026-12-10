@@ -7,7 +7,7 @@
  * name and quote are published on coe.edu's current Nursing page, used verbatim.
  *
  * `*word*` marks an EB Garamond italic accent. Draft values carry deliberate
- * style errors; FIXES holds what each check's fix changes the field to.
+ * style errors for the live checks (coe-template/checks.ts) to catch.
  */
 import type { LucideIcon } from "lucide-react"
 import { Stethoscope, Building2, HeartPulse, GraduationCap, Users, Award, Sprout } from "lucide-react"
@@ -121,50 +121,3 @@ export const NURSING_DRAFT: DegreeContent = {
     link: "Meet Our Faculty",
   },
 }
-
-export type CheckId = "intro-italic" | "oxford-comma" | "admission" | "percent" | "ampersand" | "title-case"
-
-/** Apply the fixes the user has accepted to the draft. */
-export function withFixes(fixed: Set<CheckId>): DegreeContent {
-  const c: DegreeContent = structuredClone({ ...NURSING_DRAFT, facts: { ...NURSING_DRAFT.facts, items: [] }, faculty: { ...NURSING_DRAFT.faculty, cards: [] } })
-  // structuredClone cannot copy icon components, so lists holding them are copied by hand
-  c.facts.items = NURSING_DRAFT.facts.items.map((i) => ({ ...i }))
-  c.faculty.cards = NURSING_DRAFT.faculty.cards.map((i) => ({ ...i }))
-  if (fixed.has("intro-italic")) c.intro.h2 = "Become *a* Nursing Leader"
-  if (fixed.has("oxford-comma")) c.intro.body = c.intro.body.replace("faculty mentorship, and community", "faculty mentorship and community")
-  if (fixed.has("admission")) c.intro.body = c.intro.body.replace("the Admissions office", "the Admission office")
-  const gradFact = c.facts.items[3]
-  if (fixed.has("percent") && gradFact) gradFact.text = gradFact.text.replace("95%", "95 percent")
-  if (fixed.has("ampersand")) c.careers.outcomesHeading = "Opportunities & Outcomes"
-  if (fixed.has("title-case")) c.faculty.heading = "Faculty: Clinical Expertise Meets Classroom Mentorship"
-  return c
-}
-
-export interface TemplateCheck {
-  id: CheckId
-  field: string
-  section: "banner" | "intro" | "facts" | "learn" | "testimonial" | "plan" | "careers" | "faculty"
-  message: string
-  severity: "error" | "warning"
-  fixAction: string
-}
-
-/** Style checks run against the draft. Only fields the template has are checked. */
-export const TEMPLATE_CHECKS: TemplateCheck[] = [
-  { id: "intro-italic", field: "Intro heading", section: "intro", severity: "error", fixAction: "Apply fix", message: "Italic accent is on 'Nursing', a key noun. Coe sets the accent on one small function word (a, to, the, our). Suggested: Become *a* Nursing Leader" },
-  { id: "title-case", field: "Faculty heading", section: "faculty", severity: "error", fixAction: "Apply fix", message: "Headings use title case. Suggested: Faculty: Clinical Expertise Meets Classroom Mentorship" },
-  { id: "oxford-comma", field: "Intro body", section: "intro", severity: "warning", fixAction: "Accept", message: "Oxford comma in 'faculty mentorship, and community'. Coe style: no Oxford comma." },
-  { id: "admission", field: "Intro body", section: "intro", severity: "warning", fixAction: "Accept", message: "'Admissions' should be 'Admission' per the Coe style guide." },
-  { id: "percent", field: "Fact feature, item 4", section: "facts", severity: "warning", fixAction: "Accept", message: "Body copy spells out 'percent'. Suggested: 95 percent first-time pass rate." },
-  { id: "ampersand", field: "Career outcomes heading", section: "careers", severity: "warning", fixAction: "Apply fix", message: "Headings use '&', not 'and'. Suggested: Opportunities & Outcomes" },
-]
-
-export const TEMPLATE_CHECKS_PASSING = [
-  "Every template field is filled",
-  "Banner H1 accents only function words",
-  "No typos or double spaces",
-  "No 'upon' or other banned terms",
-  "Reading level: grade 10",
-  "Links use new URLs",
-  "Testimonial matches its published source",
-]
