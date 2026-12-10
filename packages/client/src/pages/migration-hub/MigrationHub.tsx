@@ -44,7 +44,7 @@ function useCoePreviewFonts() {
     link.id = id
     link.rel = "stylesheet"
     link.href =
-      "https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,400;0,600;1,400;1,600&family=EB+Garamond:ital,wght@1,400;1,500&family=Figtree:wght@500&display=swap"
+      "https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,400;0,500;0,600;1,400;1,600&family=EB+Garamond:ital,wght@1,400;1,500&family=Figtree:wght@400;500&display=swap"
     document.head.appendChild(link)
   }, [])
 }

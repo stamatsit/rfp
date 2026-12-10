@@ -68,3 +68,11 @@ QA screen shows: H1 italic emphasis lost, meta description missing from built pa
 ## Decision 2026-12-10
 
 Everything is 100% contained in Migration Hub. No Microsoft 365 Copilot, no SPFx embed, no Word or SharePoint round trips. The Copilot tab was removed (Eric's call).
+
+## Copy editor = the real Coe template (2026-12-10)
+
+- Source of truth: Figma file "Coe-Website" (`6rzblHKPITyv01vhYO7Dlb`), frame **Degree Detail** (`1:2590`). Generated with the Figma MCP, kept at design values in `coe-template/CoeDegreeTemplate.tsx`, rendered at 1280px and scaled to fit.
+- Copy lives in `coe-template/nursingContent.ts`. **Fields follow the template exactly**: if the template has no slot (e.g. meta description), the editor has no field. Eric's rule for Coe.
+- Checks are hidden by default behind the "Checks" button; QA highlights on the page show only while the panel is open.
+- Deliberate deviations: Font Awesome 7 Duotone glyphs (paid) are lucide icons; banner and testimonial use Coe Nursing photos from coe.edu; Timeline stripe pattern cropped from Figma's render (code export omits pattern fills).
+- Testimonial is Cierra Nickerson '19, quote verbatim from coe.edu's Nursing page. Never attach a "fix" to a real person's words.

@@ -1,3 +1,4 @@
+import { NURSING_DRAFT } from "./coe-template/nursingContent"
 /**
  * Hard-coded sample data for the Migration Hub mockup.
  * All data is Coe College specific, as specified in the product brief.
@@ -148,7 +149,7 @@ export const COMPARISON_TABLE = [
   { step: "Builder questions", today: "Buried in to-do comments", hub: "Versioned rulebook with an assistant" },
 ]
 
-// ── Copy editor fields (Nursing page) with deliberate errors ────────────────
+// ── Nursing page (copy lives in coe-template/nursingContent.ts) ─────────────
 
 export const NURSING_PAGE = {
   title: "Nursing",
@@ -157,222 +158,60 @@ export const NURSING_PAGE = {
   navTitle: "Nursing",
   currentUrl: "https://www.coe.edu/academics/majors-areas-study/nursing/course-requirements",
   newUrl: "/what-can-i-study/nursing",
-  template: "Degree page v2",
+  template: "Degree Detail",
   version: "Draft v3",
   status: "draft",
-}
-
-export const NURSING_FIELDS = {
-  // Meta description: 176 chars (over the 155 limit)
-  metaDescription: {
-    label: "Meta description",
-    value: "Explore the Nursing program at Coe College. Earn your BSN with hands-on clinical experience, faculty mentorship, and 100 percent job placement within nine months of graduation.",
-    charCount: 176,
-    maxChars: 155,
-    hasError: true,
-    errorType: "over-limit" as const,
-  },
-  // Degree Banner eyebrow
-  eyebrow: {
-    label: "Eyebrow",
-    value: "SCHOOL OF NURSING",
-    charCount: 17,
-    maxChars: 22,
-    hasError: false,
-  },
-  // H1 with BAD italic: "Nursing" is italicized (a key noun, not a function word)
-  h1: {
-    label: "H1 (with italic emphasis)",
-    value: "Become *Nursing* Leader",
-    displayValue: "Become <em>Nursing</em> Leader",
-    hasError: true,
-    errorType: "italic-rule" as const,
-    errorDetail: "Italic emphasis should be on a small function word (a, to, the), not on the key noun. Try: Become *a* Nursing Leader",
-  },
-  // Subtext
-  subtext: {
-    label: "Subtext (max 30 chars)",
-    value: "Start your career in healthcare",
-    charCount: 31,
-    maxChars: 30,
-    hasError: true,
-    errorType: "over-limit" as const,
-  },
-  // Button
-  button: {
-    label: "Button text",
-    value: "Apply to Coe",
-    hasError: true,
-    errorType: "case" as const,
-    errorDetail: "Buttons and CTA links must be ALL UPPERCASE. Should be: APPLY TO COE",
-  },
-  // Enhanced Intro with Oxford comma error and "Admissions" error
-  intro: {
-    label: "Enhanced intro",
-    value: "The Nursing program at Coe College prepares students for the NCLEX-RN examination through clinical rotations, faculty mentorship, and community partnerships. Students complete their coursework in four years and enter the workforce ready to serve. Contact the Admissions office to learn more about our program requirements.",
-    hasError: true,
-    errorType: "style" as const,
-    errors: [
-      { type: "oxford-comma", detail: 'Oxford comma found: "rotations, faculty mentorship, and community". Coe style: no Oxford comma.' },
-      { type: "naming", detail: '"Admissions" should be "Admission" per Coe style.' },
-    ],
-  },
-  // Fact Feature
-  facts: {
-    label: "Fact feature",
-    value: [
-      { number: "100%", label: "Job placement within 9 months" },
-      { number: "12:1", label: "Student to faculty ratio" },
-      { number: "95%", label: "NCLEX-RN first-time pass rate" },
-    ],
-  },
-  // Accordion
-  accordion: {
-    label: "Accordion",
-    items: [
-      { title: "What You'll Learn", body: "Complete 128 credit hours including biology, chemistry, anatomy and nursing science courses. Clinical rotations begin in your junior year at local hospitals and clinics." },
-      { title: "Career Outlook", body: "Registered nurses earn a median salary of $81,220. The Bureau of Labor Statistics projects 6 percent growth through 2032, with strong demand in Iowa and the Midwest." },
-      { title: "Admission Requirements", body: "Applicants need a minimum 3.0 GPA, completion of prerequisite courses (Anatomy and Physiology I and II, Microbiology, Statistics) and a successful interview with the nursing faculty." },
-    ],
-  },
-  // Testimonial with quote over 50 chars
-  testimonial: {
-    label: "Testimonial",
-    quote: "The nursing program at Coe changed my life and prepared me for an incredible career in healthcare.",
-    quoteCharCount: 98,
-    maxChars: 50,
-    hasError: true,
-    errorType: "over-limit" as const,
-    attribution: "Sarah M., BSN '24",
-    ctaText: "Read More",
-    ctaError: true,
-    ctaErrorDetail: "CTA links must be ALL UPPERCASE. Should be: READ MORE",
-  },
-  // Steps
-  steps: {
-    label: "Steps feature (application process)",
-    items: [
-      { step: "1", title: "Apply", body: "Submit your application through the Coe College Admission portal." },
-      { step: "2", title: "Prerequisites", body: "Complete all prerequisite coursework with a minimum 3.0 GPA." },
-      { step: "3", title: "Interview", body: "Schedule and complete your interview with nursing faculty." },
-      { step: "4", title: "Accept", body: "Receive your offer and confirm your spot in the program." },
-    ],
-  },
-}
-
-// ── Checks panel ────────────────────────────────────────────────────────────
-
-export const CHECKS = {
-  passing: [
-    "H1 uses title case",
-    "No typos or double spaces",
-    "No 'upon' or other banned terms",
-    "Reading level: grade 10",
-    "Links use new URLs",
-    "& used in headings (not 'and')",
-    "Phone numbers use periods",
-  ],
-  failing: [
-    {
-      field: "Meta description",
-      message: "Meta description is 21 characters over the 155 limit. Suggested: drop the Oxford comma and shorten 'within nine months of graduation' to 'in 9 months' (154 characters).",
-      severity: "error" as const,
-      fixAction: "Apply suggestion",
-    },
-    {
-      field: "H1 italic",
-      message: "Italic emphasis on 'Nursing' breaks the rule. The italic word must be a lowercase function word (a, to, the, our). Suggested: Become *a* Nursing Leader",
-      severity: "error" as const,
-      fixAction: "Apply fix",
-    },
-    {
-      field: "Button text",
-      message: "Button text 'Apply to Coe' is not uppercase. Should be 'APPLY TO COE'.",
-      severity: "error" as const,
-      fixAction: "Apply fix",
-    },
-    {
-      field: "Oxford comma",
-      message: "Oxford comma found in intro: 'mentorship, and community'. Coe style: no Oxford comma.",
-      severity: "warning" as const,
-      fixAction: "Accept",
-    },
-    {
-      field: "Naming",
-      message: "'Admissions' should be 'Admission' per Coe style guide.",
-      severity: "warning" as const,
-      fixAction: "Accept",
-    },
-    {
-      field: "Testimonial quote",
-      message: "Testimonial quote is 98 characters (max 50). Needs to be shortened.",
-      severity: "error" as const,
-      fixAction: null,
-    },
-    {
-      field: "Testimonial CTA",
-      message: "CTA 'Read More' is not uppercase. Should be 'READ MORE'.",
-      severity: "warning" as const,
-      fixAction: "Apply fix",
-    },
-    {
-      field: "Subtext length",
-      message: "Subtext is 31 characters (max 30). Remove one character.",
-      severity: "warning" as const,
-      fixAction: null,
-    },
-  ],
 }
 
 // ── QA report data ──────────────────────────────────────────────────────────
 
 export const QA_FIELDS = [
   {
-    field: "H1",
+    field: "Intro H2",
     approved: 'Become <em>a</em> Nursing Leader',
     built: "Become a Nursing Leader",
     result: "mismatch" as const,
-    detail: "Italic emphasis on 'a' was lost in the build",
+    detail: "Italic accent on 'a' was lost in the build",
   },
   {
-    field: "Meta description",
-    approved: "Explore the Nursing program at Coe College. Earn your BSN with hands-on clinical experience, faculty mentorship and 100 percent job placement in 9 months.",
-    built: "Not found on page",
-    result: "missing" as const,
-    detail: "",
-  },
-  {
-    field: "CTA button",
-    approved: "APPLY TO COE",
+    field: "Banner button",
+    approved: "REQUEST INFORMATION",
     built: "LEARN MORE ABOUT COE",
     result: "mismatch" as const,
-    detail: "CTA text was edited after approval",
+    detail: "Button text was edited after approval",
   },
   {
-    field: "Eyebrow",
-    approved: "SCHOOL OF NURSING",
-    built: "SCHOOL OF NURSING",
+    field: "Fact feature",
+    approved: "6 facts",
+    built: "5 facts",
+    result: "missing" as const,
+    detail: "Fact 6 (#18 Most Accessible Professors) not on page",
+  },
+  {
+    field: "Banner format",
+    approved: "FORMAT: IN-PERSON",
+    built: "FORMAT: IN-PERSON",
     result: "match" as const,
     detail: "",
   },
   {
-    field: "Subtext",
-    approved: "Start your career in healthcare",
-    built: "Start your career in healthcare",
+    field: "Banner H1",
+    approved: "Bachelor of Science in Nursing",
+    built: "Bachelor of Science in Nursing",
     result: "match" as const,
     detail: "",
   },
   {
-    field: "Intro paragraph",
+    field: "Intro body",
     approved: "The Nursing program at Coe College prepares students for the NCLEX-RN examination...",
     built: "The Nursing program at Coe College prepares students for the NCLEX-RN examination...",
     result: "match" as const,
     detail: "",
   },
   {
-    field: "Fact feature",
-    approved: "100% / 12:1 / 95%",
-    built: "100% / 12:1 / 95%",
+    field: "Testimonial",
+    approved: "Cierra Nickerson, ’19",
+    built: "Cierra Nickerson, ’19",
     result: "match" as const,
     detail: "",
   },
@@ -517,15 +356,15 @@ export const BUILD_QUEUE = {
   priority: "Academic Programs first",
   columns: {
     readyToBuild: [
-      { title: "Nursing (BSN)", template: "Degree page v2", detail: "Approved copy v3", due: "Due today" },
-      { title: "History (B.A.)", template: "Degree page v2", detail: "" },
+      { title: "Nursing (BSN)", template: "Degree Detail", detail: "Approved copy v3", due: "Due today" },
+      { title: "History (B.A.)", template: "Degree Detail", detail: "" },
       { title: "Visit Coe", template: "Interior page", detail: "as-is, block map" },
     ],
     inBuild: [
-      { title: "Business Administration (B.A.)", template: "Degree page v2", detail: "Started 9:40 am", progress: 60 },
+      { title: "Business Administration (B.A.)", template: "Degree Detail", detail: "Started 9:40 am", progress: 60 },
     ],
     fixRequested: [
-      { title: "Kinesiology (B.A.)", template: "Degree page v2", detail: "QA: 2 fields differ from approved copy" },
+      { title: "Kinesiology (B.A.)", template: "Degree Detail", detail: "QA: 2 fields differ from approved copy" },
     ],
     passedToday: ["Music (B.A.)", "Study Abroad", "Undergraduate Research", "Career Services"],
   },
@@ -666,15 +505,9 @@ export const COE_BRAND = {
 
 const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
 
-export const NURSING_ACCORDION_HTML = NURSING_FIELDS.accordion.items
+export const NURSING_ACCORDION_HTML = NURSING_DRAFT.learn.items
   .map((i) => `<h3>${esc(i.title)}</h3>\n<p>${esc(i.body)}</p>`)
   .join("\n")
-
-export const NURSING_CLEAN_HTML = [
-  `<p class="lead">${esc(NURSING_FIELDS.intro.value)}</p>`,
-  NURSING_ACCORDION_HTML,
-  `<blockquote>\n<p>${esc(NURSING_FIELDS.testimonial.quote)}</p>\n<cite>${esc(NURSING_FIELDS.testimonial.attribution)}</cite>\n</blockquote>`,
-].join("\n")
 
 /** Render *word* markers (the authoring convention for Coe italic emphasis) as italic text segments. */
 export function splitItalics(text: string): { text: string; italic: boolean }[] {

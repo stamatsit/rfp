@@ -137,8 +137,7 @@ export function BuildQueue({ copyToClipboard, onNavigate }: { copyToClipboard: (
 
               {/* Copyable fields */}
               <BuildField label="Browser title" value="Nursing (BSN) | Coe College" onCopy={copyToClipboard} />
-              <BuildField label="Meta description &middot; 154" value="Explore the Nursing program at Coe College. Earn your BSN with hands-on clinical experience, faculty mentorship and 100 percent job placement in 9 months." onCopy={copyToClipboard} />
-              <BuildField label="Accordion block &middot; rich text" value="Headline, intro, 3 accordion items" copyValue={NURSING_ACCORDION_HTML} onCopy={copyToClipboard} isHtml />
+              <BuildField label="Accordion block &middot; rich text" value="Heading, description, 4 accordion items" copyValue={NURSING_ACCORDION_HTML} onCopy={copyToClipboard} isHtml />
 
               {/* Rules that apply */}
               <p className="text-[10px] font-semibold uppercase tracking-[0.06em] text-slate-500 dark:text-slate-400 mt-2">Rules that apply</p>
