@@ -1959,10 +1959,10 @@ export function ImageConverter() {
     return ""
   })()
   const sizeRowClass = (active: boolean) =>
-    `flex items-center gap-3 px-2.5 py-2 rounded-[11px] text-left transition-colors ${
+    `tk-row group/row relative flex items-center gap-3 pl-3 pr-2.5 py-2 rounded-[11px] text-left transition-[background-color,color,transform] duration-150 active:scale-[0.985] ${
       active
-        ? "bg-[#C41230]/[0.08] text-[#a50e27] dark:text-rose-300"
-        : "text-slate-900 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800/60"
+        ? "tk-row-on bg-[#C41230]/[0.07] text-[#a50e27] dark:text-rose-300"
+        : "text-slate-900 dark:text-slate-100 hover:bg-black/[0.035] dark:hover:bg-white/[0.06]"
     }`
   const handlePickOriginal = () => {
     if (!selected) return
@@ -2014,44 +2014,44 @@ export function ImageConverter() {
                               if (e.key === "Escape") setEditingName(false)
                             }}
                             placeholder={naming?.example ?? undefined}
-                            className="flex-1 text-[12px] font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-md px-2 py-1 outline-none focus:ring-1 focus:ring-emerald-500"
+                            className="flex-1 text-[12px] font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-md px-2 py-1 outline-none focus:ring-1 focus:ring-[#C41230]/30"
                           />
                         ) : (
                           <button
                             onClick={startRename}
-                            className="flex items-center gap-1.5 text-[12px] font-medium text-slate-700 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors group"
+                            className="flex items-center gap-1.5 text-[12px] font-medium text-slate-700 dark:text-slate-300 hover:text-[#C41230] dark:hover:text-white transition-colors group"
                             title="Rename file"
                           >
                             <span className="truncate max-w-[200px]">{stripExtension(selected.fileName)}</span>
-                            <Pencil size={10} className="text-slate-400 group-hover:text-emerald-500 flex-shrink-0" />
+                            <Pencil size={10} className="text-slate-400 group-hover:text-[#C41230] flex-shrink-0" />
                           </button>
                         )}
               <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[11px] font-mono text-slate-500 dark:text-slate-400">
                 {selected.originalFormat}
               </span>
                         {selected.bgRemoved && (
-                          <span className="px-1.5 py-0.5 rounded bg-purple-100 dark:bg-purple-900/40 text-[11px] font-medium text-purple-600 dark:text-purple-400">
+                          <span className="px-1.5 py-0.5 rounded bg-slate-50 dark:bg-white/[0.04] text-[11px] font-medium text-slate-900 dark:text-slate-200">
                             BG Removed
                           </span>
                         )}
                         {selected.enhanced && (
-                          <span className="px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-900/40 text-[11px] font-medium text-blue-600 dark:text-blue-400">
+                          <span className="px-1.5 py-0.5 rounded bg-slate-50 dark:bg-white/[0.04] text-[11px] font-medium text-slate-900 dark:text-slate-200">
                             {selected.enhanceLabel || "Enhanced"}
                           </span>
                         )}
                         {selected.cropApplied && (
-                          <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/40 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                          <span className="px-1.5 py-0.5 rounded bg-slate-50 dark:bg-white/[0.04] text-[11px] font-medium text-slate-900 dark:text-slate-200">
                             Cropped
                           </span>
                         )}
                         {selected.converted && (
-                          <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/40 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                          <span className="px-1.5 py-0.5 rounded bg-slate-50 dark:bg-white/[0.04] text-[11px] font-medium text-slate-900 dark:text-slate-200">
                             Converted {selected.convertedSize ? formatBytes(selected.convertedSize) : ""}
                           </span>
                         )}
               {library && selected.libraryId && (
                 <span className="flex items-center gap-1 text-[12px] text-slate-500 dark:text-slate-400">
-                  <Check size={13} className="text-emerald-600" />
+                  <Check size={13} className="text-slate-900" />
                   In {libraryName}
                 </span>
               )}
@@ -2061,7 +2061,7 @@ export function ImageConverter() {
                         {selected.enhanced && (
                           <button
                             onClick={handleUndoEnhance}
-                            className="flex items-center gap-1 px-2 py-1.5 rounded-lg text-[12px] font-medium text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/30 transition-colors"
+                            className="flex items-center gap-1 px-2 py-1.5 rounded-lg text-[12px] font-medium text-slate-900 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10 transition-colors"
                           >
                             <Undo2 size={13} />
                             Undo Enhance
@@ -2070,7 +2070,7 @@ export function ImageConverter() {
                         {selected.bgRemoved && (
                           <button
                             onClick={handleUndoBgRemoval}
-                            className="flex items-center gap-1 px-2 py-1.5 rounded-lg text-[12px] font-medium text-purple-600 dark:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-950/30 transition-colors"
+                            className="flex items-center gap-1 px-2 py-1.5 rounded-lg text-[12px] font-medium text-slate-900 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10 transition-colors"
                           >
                             <Undo2 size={13} />
                             Restore BG
@@ -2079,7 +2079,7 @@ export function ImageConverter() {
                         {selected.cropApplied && (
                           <button
                             onClick={handleUndoCrop}
-                            className="flex items-center gap-1 px-2 py-1.5 rounded-lg text-[12px] font-medium text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/30 transition-colors"
+                            className="flex items-center gap-1 px-2 py-1.5 rounded-lg text-[12px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10 transition-colors"
                           >
                             <Undo2 size={13} />
                             Undo crop
@@ -2114,7 +2114,7 @@ export function ImageConverter() {
                 type="button"
                 onClick={handleSaveToLibrary}
                 disabled={savingToLibrary || converting || selected.outputWidth < 1 || selected.outputHeight < 1}
-                className="flex items-center gap-2 h-9 px-3.5 rounded-[10px] text-[13px] font-semibold text-white bg-[#C41230] hover:bg-[#a50e27] shadow-[inset_0_1px_0_rgba(255,255,255,.2),0_6px_14px_-6px_rgba(196,18,48,.65)] disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                className="flex items-center gap-2 h-9 px-3.5 rounded-[10px] text-[13px] font-semibold text-white bg-gradient-to-b from-[#d21a3a] to-[#b40f2a] hover:from-[#c41230] hover:to-[#a50e27] active:scale-[0.98] shadow-[inset_0_1px_0_rgba(255,255,255,.22),0_1px_2px_rgba(12,14,19,.2),0_8px_18px_-8px_rgba(196,18,48,.7)] disabled:opacity-50 disabled:cursor-not-allowed transition-all"
               >
                 <Save size={15} />
                 {savingToLibrary ? "Saving..." : selected.libraryId ? `Save changes to ${libraryName}` : `Save to ${libraryName}`}
@@ -2168,7 +2168,7 @@ export function ImageConverter() {
                           Output Dimensions
                         </Label>
                         {(mode === "convert" || selected.cropApplied) && (
-                          <span className="flex items-center gap-1 text-[10px] text-emerald-500 dark:text-emerald-400 font-medium">
+                          <span className="flex items-center gap-1 text-[10px] text-slate-600 dark:text-slate-200 font-medium">
                             <Link2 size={10} />
                             Aspect locked
                           </span>
@@ -2270,7 +2270,7 @@ export function ImageConverter() {
               </div>
               <div className="relative z-[1] flex-1 min-h-0 flex items-center justify-center px-6 py-5 lg:overflow-auto">
                 <div className="w-full max-w-[980px] flex flex-col items-center">
-                  <div className="w-full flex justify-center [&>div]:max-w-full shadow-[0_30px_70px_-30px_rgba(0,0,0,.8)]">
+                  <div key={`${selected.id}:${mode}:${selected.cropApplied ? 1 : 0}`} className="tk-fade w-full flex justify-center [&>div]:max-w-full drop-shadow-[0_28px_40px_rgba(0,0,0,.55)]">
                     {mode === "crop" && !selected.cropApplied ? (
                       <div
                         className="relative w-full rounded-md overflow-hidden"
@@ -2331,7 +2331,7 @@ export function ImageConverter() {
                           {/* Eraser processing overlay */}
                           {eraserProcessing && (
                             <div className="absolute inset-0 bg-black/40 flex flex-col items-center justify-center gap-2 pointer-events-none">
-                              <Loader2 size={20} className="text-pink-500 animate-spin" />
+                              <Loader2 size={20} className="text-slate-600 animate-spin" />
                               <span className="text-[11px] font-medium text-white">{eraserStatus}</span>
                             </div>
                           )}
@@ -2541,22 +2541,22 @@ export function ImageConverter() {
                             <GripVertical size={10} className="text-white drop-shadow-md" />
                           </div>
                           {img.converted && (
-                            <div className="absolute top-1 right-1 w-4 h-4 rounded-full bg-emerald-500 flex items-center justify-center">
+                            <div className="absolute top-1 right-1 w-4 h-4 rounded-full bg-[#0c0e13] flex items-center justify-center">
                               <Check size={10} className="text-white" strokeWidth={3} />
                             </div>
                           )}
                           {img.cropApplied && !img.converted && (
-                            <div className="absolute top-1 right-1 w-4 h-4 rounded-full bg-blue-500 flex items-center justify-center">
+                            <div className="absolute top-1 right-1 w-4 h-4 rounded-full bg-[#0c0e13] flex items-center justify-center">
                               <Crop size={9} className="text-white" strokeWidth={3} />
                             </div>
                           )}
                           {img.enhanced && !img.converted && !img.cropApplied && !img.bgRemoved && (
-                            <div className="absolute top-1 right-1 w-4 h-4 rounded-full bg-blue-500 flex items-center justify-center">
+                            <div className="absolute top-1 right-1 w-4 h-4 rounded-full bg-[#0c0e13] flex items-center justify-center">
                               <Wand2 size={9} className="text-white" strokeWidth={3} />
                             </div>
                           )}
                           {img.bgRemoved && !img.converted && !img.cropApplied && (
-                            <div className="absolute top-1 right-1 w-4 h-4 rounded-full bg-purple-500 flex items-center justify-center">
+                            <div className="absolute top-1 right-1 w-4 h-4 rounded-full bg-[#0c0e13] flex items-center justify-center">
                               <Sparkles size={9} className="text-white" strokeWidth={3} />
                             </div>
                           )}
@@ -2569,13 +2569,13 @@ export function ImageConverter() {
                           {isFrameActive(img.frame) && (
                             <div
                               title="Border or shadow on"
-                              className="absolute bottom-[18px] right-1 w-4 h-4 rounded-full bg-emerald-500 flex items-center justify-center"
+                              className="absolute bottom-[18px] right-1 w-4 h-4 rounded-full bg-[#0c0e13] flex items-center justify-center"
                             >
                               <Square size={9} className="text-white" strokeWidth={3} />
                             </div>
                           )}
                           {img.fileName.includes("-mobile") && (
-                            <div className="absolute bottom-[18px] left-1 px-1 py-px rounded bg-blue-500/80 text-[7px] font-bold text-white leading-tight">
+                            <div className="absolute bottom-[18px] left-1 px-1 py-px rounded bg-[#0c0e13]/80 text-[7px] font-bold text-white leading-tight">
                               M
                             </div>
                           )}
@@ -2590,7 +2590,7 @@ export function ImageConverter() {
                       {/* Add more */}
                       <button
                         onClick={() => addInputRef.current?.click()}
-                        className="flex-shrink-0 w-[60px] h-[60px] rounded-lg border-2 border-dashed border-slate-200 dark:border-slate-700 hover:border-emerald-300 dark:hover:border-emerald-600 flex flex-col items-center justify-center gap-0.5 transition-colors"
+                        className="flex-shrink-0 w-[60px] h-[60px] rounded-lg border-2 border-dashed border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-500 flex flex-col items-center justify-center gap-0.5 transition-colors"
                       >
                         <Plus size={18} className="text-slate-400 dark:text-slate-500" />
                         <span className="text-[9px] text-slate-400 dark:text-slate-500 font-medium">Add</span>
@@ -2609,7 +2609,8 @@ export function ImageConverter() {
 
             {/* RIGHT: how it looks and how it exports */}
             <aside className="tk-panel order-3 lg:order-none bg-white dark:bg-slate-900 border-l border-black/[0.07] dark:border-white/[0.08] lg:overflow-y-auto">
-              <div className="m-4 mb-0 p-3.5 rounded-[13px] bg-slate-50 dark:bg-slate-800/60 ring-1 ring-inset ring-black/[0.07] dark:ring-white/[0.08] flex items-center gap-3">
+              <div className="lg:sticky lg:top-0 z-10 px-4 pt-4 pb-3 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-black/[0.07] dark:border-white/[0.08]">
+              <div className="p-3 rounded-[13px] bg-[#f6f5f2] dark:bg-slate-800/60 ring-1 ring-inset ring-black/[0.06] dark:ring-white/[0.08] flex items-center gap-3">
                 <span className="w-[42px] h-[42px] rounded-[10px] bg-white dark:bg-slate-900 ring-1 ring-black/[0.07] dark:ring-white/[0.08] grid place-items-center flex-shrink-0">
                   <SizeGlyph w={selected.outputWidth || 1} h={selected.outputHeight || 1} />
                 </span>
@@ -2624,6 +2625,7 @@ export function ImageConverter() {
                     )}
                   </span>
                 </span>
+              </div>
               </div>
                     {/* Eraser controls (shown in erase mode) */}
                     {mode === "erase" && (
@@ -2675,16 +2677,16 @@ export function ImageConverter() {
                           </div>
                         )}
                         {eraserModelReady && !eraserModelLoading && (
-                          <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-green-50 dark:bg-green-950/30 border border-green-200 dark:border-green-800/50">
-                            <Zap size={12} className="text-green-500" />
-                            <span className="text-[11px] font-medium text-green-700 dark:text-green-400">AI Ready</span>
+                          <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-50 dark:bg-white/[0.04] border border-black/[0.08] dark:border-white/[0.08]">
+                            <Zap size={12} className="text-slate-600" />
+                            <span className="text-[11px] font-medium text-slate-900 dark:text-slate-200">AI Ready</span>
                           </div>
                         )}
 
                         {/* Status toast */}
                         {eraserStatus && (
                           <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800/50">
-                            <span className="text-[11px] text-pink-600 dark:text-pink-400">{eraserStatus}</span>
+                            <span className="text-[11px] text-slate-900 dark:text-slate-200">{eraserStatus}</span>
                           </div>
                         )}
 
@@ -2784,7 +2786,7 @@ export function ImageConverter() {
                           Background
                         </Label>
                         {selected.bgRemoved && (
-                          <span className="text-[10px] font-medium text-purple-500 dark:text-purple-400 flex items-center gap-1">
+                          <span className="text-[10px] font-medium text-slate-600 dark:text-slate-200 flex items-center gap-1">
                             <Check size={10} />
                             Removed
                           </span>
@@ -2792,14 +2794,14 @@ export function ImageConverter() {
                       </div>
                       {selected.bgRemoved ? (
                         <div className="space-y-2">
-                          <div className="flex items-center gap-2 px-3 py-2.5 rounded-lg bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800/50">
-                            <Check size={13} className="text-purple-500 flex-shrink-0" />
-                            <span className="text-[12px] font-medium text-purple-700 dark:text-purple-300">
+                          <div className="flex items-center gap-2 px-3 py-2.5 rounded-lg bg-slate-50 dark:bg-white/[0.04] border border-black/[0.08] dark:border-white/[0.08]">
+                            <Check size={13} className="text-slate-600 flex-shrink-0" />
+                            <span className="text-[12px] font-medium text-slate-900 dark:text-slate-200">
                               Background removed
                             </span>
                             <button
                               onClick={handleUndoBgRemoval}
-                              className="ml-auto text-[11px] font-medium text-purple-500 dark:text-purple-400 hover:underline"
+                              className="ml-auto text-[11px] font-medium text-slate-600 dark:text-slate-200 hover:underline"
                             >
                               Restore
                             </button>
@@ -2851,7 +2853,7 @@ export function ImageConverter() {
                           AI Enhance
                         </Label>
                         {selected.enhanced && (
-                          <span className="text-[10px] font-medium text-blue-500 dark:text-blue-400 flex items-center gap-1">
+                          <span className="text-[10px] font-medium text-slate-600 dark:text-slate-200 flex items-center gap-1">
                             <Check size={10} />
                             {selected.enhanceLabel || "Enhanced"}
                           </span>
@@ -2862,15 +2864,15 @@ export function ImageConverter() {
                         {/* Applied-enhancement chip with undo for the most recent op.
                             Selector stays available so ops can be stacked (e.g. denoise → upscale). */}
                         {selected.enhanced && (
-                          <div className="flex items-center gap-2 px-3 py-2.5 rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800/50">
-                            <Check size={13} className="text-blue-500 flex-shrink-0" />
-                            <span className="text-[12px] font-medium text-blue-700 dark:text-blue-300">
+                          <div className="flex items-center gap-2 px-3 py-2.5 rounded-lg bg-slate-50 dark:bg-white/[0.04] border border-black/[0.08] dark:border-white/[0.08]">
+                            <Check size={13} className="text-slate-600 flex-shrink-0" />
+                            <span className="text-[12px] font-medium text-slate-900 dark:text-slate-200">
                               {selected.enhanceLabel || "Enhanced"}
                             </span>
                             <button
                               onClick={handleUndoEnhance}
                               disabled={enhancing}
-                              className="ml-auto text-[11px] font-medium text-blue-500 dark:text-blue-400 hover:underline disabled:opacity-50"
+                              className="ml-auto text-[11px] font-medium text-slate-600 dark:text-slate-200 hover:underline disabled:opacity-50"
                             >
                               Undo last
                             </button>
@@ -2905,8 +2907,8 @@ export function ImageConverter() {
                           onClick={handleEnhance}
                           disabled={!enhanceOp || enhancing}
                           className="w-full flex items-center justify-center gap-2 h-9 rounded-xl text-[13px] font-medium
-                                     bg-gradient-to-r from-blue-500 to-indigo-500 hover:from-blue-600 hover:to-indigo-600
-                                     text-white shadow-sm shadow-blue-500/20 disabled:opacity-60 disabled:cursor-not-allowed transition-all"
+                                     bg-[#0c0e13] hover:bg-black dark:bg-white dark:text-[#0c0e13] dark:hover:bg-slate-200
+                                     text-white shadow-sm disabled:opacity-60 disabled:cursor-not-allowed transition-all"
                         >
                           {enhancing ? (
                             <>
@@ -2926,7 +2928,7 @@ export function ImageConverter() {
                         {enhancing && enhanceProgress > 0 && (
                           <div className="h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
                             <div
-                              className="h-full bg-gradient-to-r from-blue-500 to-indigo-500 rounded-full transition-all duration-300"
+                              className="h-full bg-[#C41230] rounded-full transition-all duration-300"
                               style={{ width: `${enhanceProgress}%` }}
                             />
                           </div>
@@ -2956,7 +2958,7 @@ export function ImageConverter() {
                         <button
                           onClick={() => generateAltText(selected.id)}
                           disabled={selected.altTextGenerating}
-                          className="text-[11px] font-medium text-purple-500 hover:text-purple-600 dark:text-purple-400 dark:hover:text-purple-300 disabled:opacity-50 flex items-center gap-1 transition-colors"
+                          className="text-[11px] font-medium text-slate-600 hover:text-[#C41230] dark:text-slate-200 dark:hover:text-white disabled:opacity-50 flex items-center gap-1 transition-colors"
                         >
                           {selected.altTextGenerating ? (
                             <><Loader2 size={10} className="animate-spin" /> Generating...</>
@@ -2970,7 +2972,7 @@ export function ImageConverter() {
                         onChange={(e) => updateImage(selected.id, { altText: e.target.value })}
                         placeholder="Describe this image for accessibility..."
                         rows={2}
-                        className="w-full text-[12px] text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-purple-500/30 focus:border-purple-400 resize-none placeholder:text-slate-300 dark:placeholder:text-slate-600 transition-all"
+                        className="w-full text-[12px] text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-[#C41230]/30 focus:border-[#C41230]/60 resize-none placeholder:text-slate-300 dark:placeholder:text-slate-600 transition-all"
                       />
                       {selected.altText && (
                         <p className="text-[10px] text-slate-400 mt-1">{selected.altText.length} characters</p>
@@ -3006,24 +3008,24 @@ export function ImageConverter() {
                           {selected.naturalWidth}×{selected.naturalHeight}
                         </span>
                         <span className="text-slate-400 dark:text-slate-500">Output dims</span>
-                        <span className="text-emerald-600 dark:text-emerald-400 text-right font-mono font-medium">
+                        <span className="text-slate-900 dark:text-slate-200 text-right font-mono font-medium">
                           {selectedFrameLayout?.fileWidth ?? selected.outputWidth}×{selectedFrameLayout?.fileHeight ?? selected.outputHeight}
                         </span>
                         <span className="text-slate-400 dark:text-slate-500">Output format</span>
-                        <span className="text-emerald-600 dark:text-emerald-400 text-right font-mono font-medium">
+                        <span className="text-slate-900 dark:text-slate-200 text-right font-mono font-medium">
                           {outputFormat.toUpperCase()}
                         </span>
                         {selected.converted && selected.convertedSize != null && (
                           <>
                             <span className="text-slate-400 dark:text-slate-500">Output size</span>
-                            <span className="text-emerald-600 dark:text-emerald-400 text-right font-mono font-medium">
+                            <span className="text-slate-900 dark:text-slate-200 text-right font-mono font-medium">
                               {formatBytes(selected.convertedSize)}
                             </span>
                             {/* A border and shadow can make the file bigger than the original. */}
                             <span className="text-slate-400 dark:text-slate-500">
                               {selected.convertedSize > selected.originalSize ? "File size" : "Savings"}
                             </span>
-                            <span className="text-emerald-600 dark:text-emerald-400 text-right font-mono font-medium">
+                            <span className="text-slate-900 dark:text-slate-200 text-right font-mono font-medium">
                               {selected.convertedSize > selected.originalSize
                                 ? `${Math.round((selected.convertedSize / selected.originalSize - 1) * 100)}% larger`
                                 : `${Math.round((1 - selected.convertedSize / selected.originalSize) * 100)}% smaller`}
@@ -3077,7 +3079,7 @@ export function ImageConverter() {
                       {/* Multi-size export */}
                       <button
                         onClick={() => setMultiSizeOpen(!multiSizeOpen)}
-                        className="w-full flex items-center justify-center gap-1.5 py-1.5 text-[11px] font-medium text-slate-400 hover:text-emerald-500 dark:hover:text-emerald-400 transition-colors"
+                        className="w-full flex items-center justify-center gap-1.5 py-1.5 text-[11px] font-medium text-slate-400 hover:text-[#C41230] dark:hover:text-white transition-colors"
                       >
                         <Copy size={11} />
                         Export multiple sizes{exportSizes.length > 0 && ` (${exportSizes.length})`}
@@ -3171,7 +3173,7 @@ export function ImageConverter() {
                                   hEl.value = ""
                                 }
                               }}
-                              className="h-8 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-emerald-500 dark:hover:text-emerald-400 transition-colors"
+                              className="h-8 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-[#C41230] dark:hover:text-white transition-colors"
                             >
                               <Plus size={14} />
                             </button>
@@ -3182,7 +3184,7 @@ export function ImageConverter() {
                             <Button
                               onClick={handleDownloadMultiSize}
                               disabled={converting}
-                              className="w-full h-9 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white font-medium rounded-xl shadow-sm transition-all text-[13px]"
+                              className="w-full h-9 bg-[#0c0e13] hover:bg-black dark:bg-white dark:text-[#0c0e13] dark:hover:bg-slate-200 text-white font-medium rounded-xl shadow-sm transition-all text-[13px]"
                             >
                               {converting && convertProgress > 0 ? (
                                 <span className="flex items-center gap-2">
@@ -3209,7 +3211,7 @@ export function ImageConverter() {
                         >
                           {converting && convertProgress > 0 && !multiSizeOpen ? (
                             <span className="flex items-center gap-2">
-                              <div className="w-4 h-4 border-2 border-emerald-500/30 border-t-emerald-500 rounded-full animate-spin" />
+                              <div className="w-4 h-4 border-2 border-slate-300 border-t-[#0c0e13] dark:border-white/20 dark:border-t-white rounded-full animate-spin" />
                               Converting {convertProgress}/{images.length}...
                             </span>
                           ) : (
@@ -3242,7 +3244,7 @@ export function ImageConverter() {
                       <span className="text-[12px] text-slate-400 dark:text-slate-500">
                         {images.length} image{images.length !== 1 ? "s" : ""}
                         {convertedCount > 0 && (
-                          <span className="text-emerald-500 ml-1.5">
+                          <span className="text-slate-600 ml-1.5">
                             · {convertedCount} converted
                           </span>
                         )}
@@ -3253,8 +3255,8 @@ export function ImageConverter() {
                             onClick={() => { setBatchRenameOpen(!batchRenameOpen); handleBatchRenameReset() }}
                             className={`text-[11px] font-medium transition-colors flex items-center gap-1 ${
                               batchRenameOpen
-                                ? "text-emerald-600 dark:text-emerald-400"
-                                : "text-slate-400 hover:text-emerald-500 dark:hover:text-emerald-400"
+                                ? "text-slate-900 dark:text-slate-200"
+                                : "text-slate-400 hover:text-[#C41230] dark:hover:text-white"
                             }`}
                           >
                             <TextCursorInput size={11} />
@@ -3277,7 +3279,7 @@ export function ImageConverter() {
                         {/* Header */}
                         <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-slate-800">
                           <div className="flex items-center gap-2">
-                            <TextCursorInput size={14} className="text-emerald-500" />
+                            <TextCursorInput size={14} className="text-slate-600" />
                             <span className="text-[13px] font-semibold text-slate-700 dark:text-slate-200">
                               Batch Rename
                             </span>
@@ -3306,7 +3308,7 @@ export function ImageConverter() {
                                 onChange={(e) => setRenamePrefix(e.target.value)}
                                 placeholder="e.g. campus-tour"
                                 autoFocus
-                                className="w-full h-9 px-3 text-[13px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 placeholder:text-slate-300 dark:placeholder:text-slate-600 outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-400 transition-all"
+                                className="w-full h-9 px-3 text-[13px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 placeholder:text-slate-300 dark:placeholder:text-slate-600 outline-none focus:ring-2 focus:ring-[#C41230]/30 focus:border-[#C41230]/60 transition-all"
                               />
                             </div>
                             <div>
@@ -3320,7 +3322,7 @@ export function ImageConverter() {
                                     onClick={() => setRenameSeparator(sep)}
                                     className={`w-9 h-full text-[13px] font-mono transition-colors ${
                                       renameSeparator === sep
-                                        ? "bg-emerald-500 text-white"
+                                        ? "bg-[#0c0e13] text-white"
                                         : "bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700"
                                     }`}
                                   >
@@ -3338,7 +3340,7 @@ export function ImageConverter() {
                                 min={0}
                                 value={renameStartNum}
                                 onChange={(e) => setRenameStartNum(Math.max(0, parseInt(e.target.value) || 0))}
-                                className="w-16 h-9 px-2 text-[13px] text-center font-mono rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-400 transition-all"
+                                className="w-16 h-9 px-2 text-[13px] text-center font-mono rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-[#C41230]/30 focus:border-[#C41230]/60 transition-all"
                               />
                             </div>
                           </div>
@@ -3350,7 +3352,7 @@ export function ImageConverter() {
                                 type="checkbox"
                                 checked={renameZeroPad}
                                 onChange={(e) => setRenameZeroPad(e.target.checked)}
-                                className="w-3.5 h-3.5 rounded border-slate-300 dark:border-slate-600 text-emerald-500 focus:ring-emerald-500/30"
+                                className="w-3.5 h-3.5 rounded border-slate-300 dark:border-slate-600 text-slate-600 focus:ring-[#C41230]/30"
                               />
                               <span className="text-[12px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
                                 <Hash size={11} />
@@ -3382,7 +3384,7 @@ export function ImageConverter() {
                                   <ArrowRightLeft size={10} className="text-slate-300 dark:text-slate-600 flex-shrink-0" />
                                   <span className={`truncate flex-1 font-mono font-medium text-right ${
                                     renamePrefix.trim()
-                                      ? "text-emerald-600 dark:text-emerald-400"
+                                      ? "text-slate-900 dark:text-slate-200"
                                       : "text-slate-300 dark:text-slate-600"
                                   }`}>
                                     {batchRenamePreview[i]}
@@ -3397,7 +3399,7 @@ export function ImageConverter() {
                             <button
                               onClick={handleBatchRenameApply}
                               disabled={!renamePrefix.trim()}
-                              className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-[13px] font-medium bg-emerald-500 text-white hover:bg-emerald-600 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm"
+                              className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-[13px] font-medium bg-[#0c0e13] text-white hover:bg-black disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm"
                             >
                               <Check size={14} />
                               Rename {images.length} Files
@@ -3422,11 +3424,12 @@ export function ImageConverter() {
         /* Start: one obvious way in */
         <div className="flex-1 overflow-y-auto px-6 py-10 lg:py-14">
           <div className="w-full max-w-[880px] mx-auto">
-            <h1 className="text-[30px] leading-[1.12] tracking-[-0.03em] font-semibold text-slate-900 dark:text-white">Get a photo ready for your site</h1>
-            <p className="text-[15px] text-slate-500 dark:text-slate-400 mt-2 mb-6">
+            <p className="tk-rise flex items-center gap-2 text-[11px] font-semibold tracking-[0.1em] uppercase text-[#C41230] mb-3"><span className="w-5 h-px bg-[#C41230]" />Image Toolkit</p>
+            <h1 className="tk-rise text-[34px] sm:text-[40px] leading-[1.06] tracking-[-0.035em] font-semibold text-[#0c0e13] dark:text-white" style={{ animationDelay: "40ms" }}>Get a photo ready for your site</h1>
+            <p className="tk-rise text-[15.5px] text-slate-500 dark:text-slate-400 mt-3 mb-7" style={{ animationDelay: "80ms" }}>
               {hasClientSizes ? "Add a photo, pick where it goes, and we size it exactly." : "Convert, crop, erase and remove backgrounds. Add a photo to start."}
             </p>
-            <div className="rounded-[22px] bg-white dark:bg-slate-900 p-2 ring-1 ring-black/[0.07] dark:ring-white/[0.08] shadow-[0_1px_2px_rgba(12,14,19,.04),0_8px_24px_-12px_rgba(12,14,19,.12)]">
+            <div className="tk-rise rounded-[24px] bg-white dark:bg-slate-900 p-2 ring-1 ring-black/[0.06] dark:ring-white/[0.08] shadow-[0_1px_1px_rgba(12,14,19,.03),0_2px_4px_rgba(12,14,19,.03),0_24px_48px_-24px_rgba(12,14,19,.22)]" style={{ animationDelay: "120ms" }}>
               <div
                 role="button"
                 tabIndex={0}
@@ -3437,20 +3440,20 @@ export function ImageConverter() {
                 onClick={() => fileInputRef.current?.click()}
                 className={`cursor-pointer rounded-2xl border-[1.5px] border-dashed px-6 pt-14 pb-12 text-center transition-all duration-200 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#C41230]/15 ${
                   isDragging
-                    ? "border-[#C41230] bg-[#C41230]/[0.06]"
-                    : "border-black/20 dark:border-white/20 hover:border-[#C41230] bg-[radial-gradient(60%_80%_at_50%_0%,rgba(196,18,48,.05),transparent_70%)]"
+                    ? "border-[#C41230] bg-[#C41230]/[0.06] scale-[0.995]"
+                    : "group/drop border-black/15 dark:border-white/20 hover:border-[#C41230]/70 bg-[radial-gradient(70%_90%_at_50%_0%,rgba(196,18,48,.07),transparent_70%)]"
                 }`}
               >
-                <div className="w-[52px] h-[52px] rounded-[15px] bg-slate-900 dark:bg-white text-white dark:text-slate-900 grid place-items-center mx-auto mb-4 shadow-[0_12px_24px_-10px_rgba(12,14,19,.5)]">
+                <div className="w-14 h-14 rounded-2xl bg-gradient-to-b from-[#23252e] to-[#0c0e13] dark:from-white dark:to-slate-200 text-white dark:text-slate-900 grid place-items-center mx-auto mb-5 shadow-[inset_0_1px_0_rgba(255,255,255,.14),0_14px_28px_-10px_rgba(12,14,19,.55)] transition-transform duration-300 group-hover/drop:-translate-y-1">
                   <Upload size={22} strokeWidth={1.8} />
                 </div>
-                <h2 className="text-[18px] tracking-[-0.02em] font-semibold text-slate-900 dark:text-white">Drop photos here</h2>
+                <h2 className="text-[20px] tracking-[-0.025em] font-semibold text-[#0c0e13] dark:text-white">Drop photos here</h2>
                 <p className="text-[13.5px] text-slate-500 dark:text-slate-400 mt-1 mb-5">JPEG, PNG, WebP, HEIC or GIF. Add several at once.</p>
-                <span className="inline-flex items-center h-9 px-4 rounded-[10px] bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[13px] font-semibold">Choose from your computer</span>
+                <span className="inline-flex items-center h-10 px-5 rounded-[11px] bg-gradient-to-b from-[#23252e] to-[#0c0e13] dark:from-white dark:to-slate-200 text-white dark:text-slate-900 text-[13.5px] font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,.14),0_8px_18px_-8px_rgba(12,14,19,.6)]">Choose from your computer</span>
               </div>
             </div>
             {(toolkit.libraryHref || !isPortal) && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+              <div className="tk-rise grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3" style={{ animationDelay: "170ms" }}>
                 {toolkit.libraryHref && (
                   <Link to={toolkit.libraryHref} className="flex items-center gap-3.5 px-4 py-3.5 rounded-2xl bg-white dark:bg-slate-900 ring-1 ring-black/[0.07] dark:ring-white/[0.08] hover:ring-black/15 hover:shadow-md hover:-translate-y-px transition-all">
                     <span className="w-10 h-10 rounded-[10px] bg-slate-100 dark:bg-slate-800 grid place-items-center text-slate-700 dark:text-slate-200 flex-shrink-0"><Layers size={18} /></span>
@@ -3474,8 +3477,8 @@ export function ImageConverter() {
               </div>
             )}
             {hasClientSizes && (
-              <div className="mt-8">
-                <p className="text-[10.5px] font-semibold tracking-[0.08em] uppercase text-slate-400 dark:text-slate-500 mb-3">Your sizes</p>
+              <div className="tk-rise mt-9" style={{ animationDelay: "220ms" }}>
+                <p className="text-[10.5px] font-semibold tracking-[0.08em] uppercase text-slate-400 dark:text-slate-500 mb-3">Your sizes, ready to go</p>
                 <div className="flex flex-wrap gap-2">
                   {presetGroups[0]!.presets.map((p) => (
                     <span key={p.label} className="flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-[11px] bg-white/70 dark:bg-slate-900 ring-1 ring-black/[0.07] dark:ring-white/[0.08] text-[12.5px] font-medium text-slate-800 dark:text-slate-200">
@@ -3507,8 +3510,28 @@ export function ImageConverter() {
         .dark .tk-sec { border-color: rgba(255,255,255,.08); }
         .tk-panel .uppercase.tracking-wider { text-transform: none; letter-spacing: -0.01em; font-size: 13px; font-weight: 600; color: #0c0e13; }
         .dark .tk-panel .uppercase.tracking-wider { color: #fff; }
-        .tk-stage { background: radial-gradient(120% 90% at 50% 0%, #1b1c23 0%, #0f1014 60%); }
-        .tk-stage::before { content: ""; position: absolute; inset: 0; pointer-events: none; background-image: radial-gradient(rgba(255,255,255,.045) 1px, transparent 1px); background-size: 22px 22px; }
+        .tk-root { -webkit-font-smoothing: antialiased; font-feature-settings: "cv11", "ss01", "calt"; }
+        .tk-root .font-mono { font-family: inherit; font-variant-numeric: tabular-nums; letter-spacing: 0; }
+        .tk-root button:focus-visible, .tk-root a:focus-visible { outline: 2px solid rgba(196,18,48,.6); outline-offset: 2px; }
+        .tk-stage { background: radial-gradient(110% 80% at 50% -10%, #23252e 0%, #121318 55%, #0c0d10 100%); }
+        .tk-stage::before { content: ""; position: absolute; inset: 0; pointer-events: none; background-image: radial-gradient(rgba(255,255,255,.05) 1px, transparent 1px); background-size: 22px 22px; -webkit-mask-image: radial-gradient(ellipse 75% 70% at 50% 45%, #000 30%, transparent 100%); mask-image: radial-gradient(ellipse 75% 70% at 50% 45%, #000 30%, transparent 100%); }
+        .tk-stage::after { content: ""; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 1px 0 rgba(255,255,255,.04), inset 0 0 120px rgba(0,0,0,.35); }
+        .tk-stage .rounded-full.bg-\\[\\#0c0e13\\] { box-shadow: 0 0 0 1.5px rgba(255,255,255,.9); }
+        .dark .tk-panel button.bg-\\[\\#0c0e13\\] { background: #fff; color: #0c0e13; }
+        .tk-panel { scrollbar-width: thin; scrollbar-color: rgba(12,14,19,.16) transparent; }
+        .dark .tk-panel { scrollbar-color: rgba(255,255,255,.16) transparent; }
+        .tk-row-on::before { content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 3px; border-radius: 3px; background: #C41230; }
+        @keyframes tk-in { from { opacity: 0; transform: translateY(6px) scale(.985); } to { opacity: 1; transform: none; } }
+        .tk-fade { animation: tk-in .32s cubic-bezier(.2,.8,.2,1) both; }
+        @keyframes tk-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+        .tk-rise { animation: tk-rise .45s cubic-bezier(.2,.8,.2,1) both; }
+        .tk-root input[type=range] { -webkit-appearance: none; appearance: none; height: 4px !important; border-radius: 999px; background: rgba(12,14,19,.12) !important; cursor: pointer; }
+        .dark .tk-root input[type=range], .tk-root .dark input[type=range] { background: rgba(255,255,255,.18) !important; }
+        .tk-root input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px !important; height: 16px !important; border-radius: 50%; background: #fff !important; border: 0; box-shadow: 0 0 0 1px rgba(12,14,19,.14), 0 1px 2px rgba(12,14,19,.25), 0 3px 8px -2px rgba(12,14,19,.3); transition: box-shadow .15s, transform .15s; }
+        .tk-root input[type=range]::-webkit-slider-thumb:hover { box-shadow: 0 0 0 1px rgba(12,14,19,.2), 0 0 0 6px rgba(12,14,19,.07), 0 3px 8px -2px rgba(12,14,19,.35); }
+        .tk-root input[type=range]:active::-webkit-slider-thumb { transform: scale(1.08); }
+        .tk-root input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: #fff !important; border: 0; box-shadow: 0 0 0 1px rgba(12,14,19,.14), 0 1px 2px rgba(12,14,19,.25), 0 3px 8px -2px rgba(12,14,19,.3); }
+        @media (prefers-reduced-motion: reduce) { .tk-fade, .tk-rise { animation: none; } .tk-row { transition: none; } }
         @keyframes shimmer-sweep {
           0% { transform: translateX(-100%) translateZ(0); }
           100% { transform: translateX(400%) translateZ(0); }

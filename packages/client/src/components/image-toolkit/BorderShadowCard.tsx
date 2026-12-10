@@ -55,8 +55,8 @@ function ToggleRow({
         aria-checked={checked}
         aria-label={label}
         onClick={() => onChange(!checked)}
-        className={`relative w-9 h-5 rounded-full transition-colors flex-shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-slate-900 ${
-          checked ? "bg-emerald-500" : "bg-slate-300 dark:bg-slate-600"
+        className={`relative w-9 h-5 rounded-full transition-colors flex-shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C41230] focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-slate-900 ${
+          checked ? "bg-[#0c0e13] dark:bg-[#C41230]" : "bg-slate-300 dark:bg-slate-600"
         }`}
       >
         <span
@@ -283,7 +283,7 @@ export function BorderShadowCard({
             type="button"
             aria-expanded={fineTuneOpen}
             onClick={() => setFineTuneOpen(!fineTuneOpen)}
-            className="w-full flex items-center justify-between text-[12px] font-medium text-slate-500 dark:text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
+            className="w-full flex items-center justify-between text-[12px] font-medium text-slate-500 dark:text-slate-400 hover:text-[#C41230] dark:hover:text-white transition-colors"
           >
             Fine tune
             <ChevronDown size={13} className={`transition-transform duration-200 ${fineTuneOpen ? "rotate-180" : ""}`} />
@@ -385,7 +385,7 @@ export function BorderShadowCard({
             </div>
             <div className="flex items-center justify-between mt-2 text-[12px]">
               <span className="text-slate-500 dark:text-slate-400">Final file</span>
-              <span data-testid="frame-final-size" className="font-mono font-medium text-emerald-600 dark:text-emerald-400">
+              <span data-testid="frame-final-size" className="font-mono font-medium text-slate-900 dark:text-slate-200">
                 {layout.fileWidth}×{layout.fileHeight}
               </span>
             </div>
@@ -422,7 +422,7 @@ export function BorderShadowCard({
                 onApplyToAll()
                 setAppliedToAll(true)
               }}
-              className="flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400 hover:underline"
+              className="flex items-center gap-1 text-[11px] font-medium text-slate-900 dark:text-slate-200 hover:underline"
             >
               {appliedToAll && <Check size={11} />}
               {appliedToAll ? `Applied to ${imageCount} images` : `Apply to all ${imageCount} images`}
