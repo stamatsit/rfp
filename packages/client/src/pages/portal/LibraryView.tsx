@@ -373,7 +373,7 @@ export function LibraryView({ library, presets, title, subtitle, onOpen }: Libra
                       return (
                         <div
                           key={p.id}
-                          className={`group relative bg-white dark:bg-slate-900 rounded-xl overflow-hidden transition-shadow ${isSelected ? "ring-2 ring-[#C41230] shadow-md" : "ring-1 ring-black/[0.07] dark:ring-white/[0.08] shadow-[0_1px_2px_rgba(12,14,19,.04)] hover:shadow-[0_10px_28px_-12px_rgba(12,14,19,.28)]"}`}
+                          className={`group relative bg-white dark:bg-slate-900 rounded-[14px] overflow-hidden transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 motion-reduce:transform-none ${isSelected ? "ring-2 ring-[#C41230] shadow-md" : "ring-1 ring-black/[0.07] dark:ring-white/[0.08] shadow-[0_1px_2px_rgba(12,14,19,.04)] hover:shadow-[0_10px_28px_-12px_rgba(12,14,19,.28)]"}`}
                         >
                           <div className="relative aspect-[4/3] bg-[#ecebe7] dark:bg-slate-800">
                             <button
@@ -384,7 +384,7 @@ export function LibraryView({ library, presets, title, subtitle, onOpen }: Libra
                               className="absolute inset-0 flex items-center justify-center p-2.5"
                             >
                               {shown.url
-                                ? <img src={shown.url} alt={shown.filename} className="max-w-full max-h-full object-contain rounded-[3px] shadow-[0_2px_10px_-2px_rgba(12,14,19,.3)]" loading="lazy" />
+                                ? <img src={shown.url} alt={shown.filename} className="max-w-full max-h-full object-contain rounded-[3px] shadow-[0_2px_10px_-2px_rgba(12,14,19,.3)] transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transform-none" loading="lazy" />
                                 : <span className="text-[11px] text-slate-400">No preview</span>}
                             </button>
                             <span
