@@ -3,6 +3,7 @@
  * invite / reset acceptance page. All talk to /api/portal only.
  */
 import { useEffect, useState, type FormEvent, type ReactNode } from "react"
+import { StaffRedirect } from "./StaffRedirect"
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom"
 import { ImageDown } from "lucide-react"
 import { portalJson, usePortalAuth } from "@/contexts/PortalAuthContext"
@@ -47,7 +48,7 @@ export function PortalLogin() {
 
   if (!isLoading && isAuthenticated) return <Navigate to={dest} replace />
   // Stamats staff signed into the main app skip the client sign-in.
-  if (!isLoading && !isAuthenticated && isStaff) return <Navigate to="/portal-admin" replace />
+  if (!isLoading && !isAuthenticated && isStaff) return <StaffRedirect />
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -75,7 +76,7 @@ export function PortalSignup() {
   const [msg, setMsg] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  if (!isLoading && !isAuthenticated && isStaff) return <Navigate to="/portal-admin" replace />
+  if (!isLoading && !isAuthenticated && isStaff) return <StaffRedirect />
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     setBusy(true); setError(null); setMsg(null)

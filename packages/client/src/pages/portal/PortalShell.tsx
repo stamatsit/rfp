@@ -4,6 +4,7 @@
  * that knows nothing except how the toolkit works.
  */
 import { useCallback, useEffect, useMemo, useState } from "react"
+import { StaffRedirect } from "./StaffRedirect"
 import { Navigate, NavLink, Outlet, useLocation, useNavigate, useOutletContext } from "react-router-dom"
 import { ImageDown, Image as ImagesIcon, LogOut } from "lucide-react"
 import { PortalAuthProvider, portalFetch, usePortalAuth } from "@/contexts/PortalAuthContext"
@@ -75,7 +76,7 @@ export function PortalShell() {
       </div>
     )
   }
-  if (!isAuthenticated && isStaff) return <Navigate to="/portal-admin" replace />
+  if (!isAuthenticated && isStaff) return <StaffRedirect />
   if (!isAuthenticated) return <Navigate to="/portal/login" replace state={{ from: location.pathname }} />
 
   const tab = "px-3 py-2 rounded-lg text-[13px] font-medium transition-colors"
