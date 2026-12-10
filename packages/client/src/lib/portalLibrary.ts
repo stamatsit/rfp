@@ -12,7 +12,7 @@ export type LibraryFetch = (path: string, init?: RequestInit) => Promise<Respons
 export interface ClientPreset { id: string; label: string; width: number; height: number; note: string | null }
 export interface NamingGuide { hint: string | null; example: string | null }
 /** Per-client limits set by Stamats. Missing (older server) means no limits. */
-export interface ClientTools { enhance: boolean; help: boolean; formats: ("png" | "webp" | "jpeg")[] | null }
+export interface ClientTools { enhance: boolean; help: boolean; altText?: boolean; formats: ("png" | "webp" | "jpeg")[] | null }
 export interface ClientPresets { presets: ClientPreset[]; naming: NamingGuide | null; tools?: ClientTools }
 
 export interface LibraryFile {

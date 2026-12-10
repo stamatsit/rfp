@@ -460,6 +460,7 @@ export function ImageConverter() {
   // Limits Stamats set for this client (AI Enhance, output formats). Staff never get them.
   const clientTools = isPortal ? toolkit.clientPresets?.tools ?? null : null
   const enhanceAllowed = clientTools?.enhance !== false
+  const altTextAllowed = clientTools?.altText !== false
   const allowedFormatsKey = clientTools?.formats?.join(",") ?? ""
   const formatChoices = useMemo(
     () => (["png", "webp", "jpeg"] as const).filter((f) => !allowedFormatsKey || allowedFormatsKey.split(",").includes(f)),
@@ -3053,6 +3054,7 @@ export function ImageConverter() {
                     )}
 
                     {/* Alt Text */}
+                    {altTextAllowed && (
                     <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4">
                       <div className="flex items-center justify-between mb-2">
                         <Label className="text-[12px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
@@ -3082,6 +3084,7 @@ export function ImageConverter() {
                         <p className="text-[10px] text-slate-400 mt-1">{selected.altText.length} characters</p>
                       )}
                     </div>
+                    )}
 
                     {/* Info card */}
                     <div className="bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-2">

@@ -138,12 +138,12 @@ describe("groupLibrary", () => {
 
 describe("client toolkit limits", () => {
   it("means no limits when a client has no settings row", () => {
-    expect(toolsOf(undefined)).toEqual({ enhance: true, help: true, formats: null })
-    expect(toolsOf({ enhance_enabled: true, help_enabled: true, formats: null })).toEqual({ enhance: true, help: true, formats: null })
+    expect(toolsOf(undefined)).toEqual({ enhance: true, help: true, altText: true, formats: null })
+    expect(toolsOf({ enhance_enabled: true, help_enabled: true, formats: null })).toEqual({ enhance: true, help: true, altText: true, formats: null })
   })
 
-  it("reads Coe's row: WebP only, no enhance, no help", () => {
-    expect(toolsOf({ enhance_enabled: false, help_enabled: false, formats: ["webp"] })).toEqual({ enhance: false, help: false, formats: ["webp"] })
+  it("reads Coe's row: WebP only, no enhance, no help, no alt text", () => {
+    expect(toolsOf({ enhance_enabled: false, help_enabled: false, alt_text_enabled: false, formats: ["webp"] })).toEqual({ enhance: false, help: false, altText: false, formats: ["webp"] })
   })
 
   it("ignores unknown formats", () => {
