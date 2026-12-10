@@ -87,6 +87,7 @@ export function StaffClientWorkspace({ tab }: { tab: "photos" | "toolkit" }) {
     headers: async (init) => (await addCsrfHeader(init ?? {})) as Record<string, string>,
     library,
     libraryName: clientName ? `${clientName} library` : "the client library",
+    libraryHref: base,
     clientPresets,
     sessionKey: `workspace:${clientId}`,
     workspaceBar: bar,
