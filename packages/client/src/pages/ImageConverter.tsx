@@ -1,4 +1,5 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from "react"
+import { Link } from "react-router-dom"
 import Cropper from "react-easy-crop"
 import type { Area } from "react-easy-crop"
 import { saveAs } from "file-saver"
@@ -9,7 +10,6 @@ import { useInpainting } from "@/hooks/useInpainting"
 import { useUpscaler, ENHANCE_OPS } from "@/hooks/useUpscaler"
 import localforage from "localforage"
 import {
-  ImageDown,
   Eraser,
   Upload,
   Download,
@@ -420,8 +420,6 @@ type Mode = "convert" | "crop" | "erase"
 // Component
 // ---------------------------------------------------------------------------
 
-/** Feature cards the client portal does not advertise. */
-const PORTAL_HIDDEN_FEATURES = new Set<string>()
 
 /** Enhance options clients don't get: low-light hung on production (2026-11-17). */
 const PORTAL_HIDDEN_ENHANCE = new Set(["low-light"])
@@ -1936,55 +1934,101 @@ export function ImageConverter() {
     }
   }
 
+  // ---- Layout: fill the window below whatever chrome sits above the toolkit ----
+  const rootRef = useRef<HTMLDivElement>(null)
+  const [rootHeight, setRootHeight] = useState<number | null>(null)
+  useEffect(() => {
+    const fit = () => {
+      const el = rootRef.current
+      if (!el || window.innerWidth < 1024) { setRootHeight(null); return }
+      setRootHeight(Math.max(480, window.innerHeight - (el.getBoundingClientRect().top + window.scrollY)))
+    }
+    fit()
+    window.addEventListener("resize", fit)
+    return () => window.removeEventListener("resize", fit)
+  }, [])
+
+  const hasClientSizes = !!toolkit.clientPresets?.presets.length
+  // The picked size, or the one a reopened photo was saved with.
+  const activeSizeKey = (() => {
+    if (!selected) return ""
+    if (presetKey && (selected.fixedSize || selected.cropApplied)) return presetKey
+    if (selected.blockLabel) {
+      for (const g of presetGroups) for (const p of g.presets) if (p.label === selected.blockLabel) return buildPresetKey(g.label, p.label)
+    }
+    return ""
+  })()
+  const sizeRowClass = (active: boolean) =>
+    `flex items-center gap-3 px-2.5 py-2 rounded-[11px] text-left transition-colors ${
+      active
+        ? "bg-[#C41230]/[0.08] text-[#a50e27] dark:text-rose-300"
+        : "text-slate-900 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800/60"
+    }`
+  const handlePickOriginal = () => {
+    if (!selected) return
+    setPresetKey("")
+    setAspect(undefined)
+    setMode("convert")
+    resetCropState()
+    if (!selected.cropApplied) {
+      updateImage(selected.id, { outputWidth: selected.naturalWidth, outputHeight: selected.naturalHeight, fixedSize: false, blockLabel: null })
+      return
+    }
+    const id = selected.id
+    const src = selected.originalSrc
+    const img = new Image()
+    img.onload = () => {
+      updateImage(id, {
+        src, cropApplied: false, naturalWidth: img.naturalWidth, naturalHeight: img.naturalHeight,
+        outputWidth: img.naturalWidth, outputHeight: img.naturalHeight, converted: false, fixedSize: false, blockLabel: null,
+      })
+    }
+    img.src = src
+  }
+
   // ---- Render ----
 
   return (
-    <div className="min-h-screen flex flex-col bg-gradient-to-b from-white to-slate-50/80 dark:from-slate-950 dark:to-slate-900 transition-colors animate-in fade-in-0 duration-300">
+    <div
+      ref={rootRef}
+      className="tk-root flex flex-col bg-[#f3f2ef] dark:bg-slate-950 transition-colors animate-in fade-in-0 duration-300 min-h-screen lg:min-h-0 lg:overflow-hidden"
+      style={rootHeight ? { height: rootHeight } : undefined}
+    >
       {!isPortal && <AppHeader />}
       {toolkit.workspaceBar}
+      <input ref={fileInputRef} type="file" accept="image/*,.heic,.heif" multiple onChange={handleFileChange} className="hidden" />
 
-      <main className="flex-1 px-6 py-8">
-        <div className="max-w-5xl mx-auto">
-          {/* Title */}
-          <div className="flex items-center gap-3 mb-6">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-500 flex items-center justify-center shadow-lg shadow-emerald-500/20">
-              <ImageDown size={20} className="text-white" strokeWidth={2} />
-            </div>
-            <div className="flex-1">
-              <h1 className="text-xl font-semibold text-slate-900 dark:text-white">
-                Image Toolkit
-              </h1>
-              <p className="text-[13px] text-slate-500 dark:text-slate-400">
-                {enhanceAllowed ? "Convert, crop, enhance, erase & remove backgrounds" : "Convert, crop, erase & remove backgrounds"}
-              </p>
-            </div>
-            {!isPortal && (
-            <Button
-              type="button"
-              onClick={() => setCaptureModalOpen(true)}
-              className="h-9 px-3.5 text-[13px] bg-gradient-to-br from-blue-500 to-indigo-500 hover:from-blue-600 hover:to-indigo-600 text-white shadow-sm shadow-blue-500/20 transition-all duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/15 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-slate-950"
-            >
-              <Globe size={14} className="mr-1.5" />
-              Capture from URL
-            </Button>
-            )}
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-6 items-start">
-            {/* LEFT — Preview / Drop zone + Filmstrip */}
-            <div className={`min-w-0 ${showFramedPreview ? "lg:sticky lg:top-20 lg:self-start" : ""}`}>
-              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-black/[0.06] dark:border-white/[0.08] shadow-sm overflow-hidden transition-all duration-300">
-                {selected ? (
-                  <>
-                    {/* Preview toolbar */}
-                    <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-slate-800">
-                      <div className="flex items-center gap-2 text-[13px] text-slate-500 dark:text-slate-400">
-                        <span className="font-medium text-slate-700 dark:text-slate-300 truncate max-w-[200px]">
-                          {selected.fileName}
-                        </span>
-                        <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[11px] font-mono">
-                          {selected.originalFormat}
-                        </span>
+      {selected ? (
+        <>
+          {/* Action bar: name, state, and the two things people came to do */}
+          <div className="flex-shrink-0 min-h-[54px] flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2 bg-white dark:bg-slate-900 border-b border-black/[0.07] dark:border-white/[0.08]">
+            <div className="flex items-center gap-2 min-w-0 text-[13px]">
+                        {editingName ? (
+                          <input
+                            autoFocus
+                            value={nameInput}
+                            onChange={(e) => setNameInput(e.target.value)}
+                            onBlur={commitRename}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") commitRename()
+                              if (e.key === "Escape") setEditingName(false)
+                            }}
+                            placeholder={naming?.example ?? undefined}
+                            className="flex-1 text-[12px] font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-md px-2 py-1 outline-none focus:ring-1 focus:ring-emerald-500"
+                          />
+                        ) : (
+                          <button
+                            onClick={startRename}
+                            className="flex items-center gap-1.5 text-[12px] font-medium text-slate-700 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors group"
+                            title="Rename file"
+                          >
+                            <span className="truncate max-w-[200px]">{stripExtension(selected.fileName)}</span>
+                            <Pencil size={10} className="text-slate-400 group-hover:text-emerald-500 flex-shrink-0" />
+                          </button>
+                        )}
+              <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                {selected.originalFormat}
+              </span>
                         {selected.bgRemoved && (
                           <span className="px-1.5 py-0.5 rounded bg-purple-100 dark:bg-purple-900/40 text-[11px] font-medium text-purple-600 dark:text-purple-400">
                             BG Removed
@@ -2005,8 +2049,15 @@ export function ImageConverter() {
                             Converted {selected.convertedSize ? formatBytes(selected.convertedSize) : ""}
                           </span>
                         )}
-                      </div>
-                      <div className="flex items-center gap-1">
+              {library && selected.libraryId && (
+                <span className="flex items-center gap-1 text-[12px] text-slate-500 dark:text-slate-400">
+                  <Check size={13} className="text-emerald-600" />
+                  In {libraryName}
+                </span>
+              )}
+            </div>
+            <div className="flex-1" />
+            <div className="flex items-center gap-1">
                         {selected.enhanced && (
                           <button
                             onClick={handleUndoEnhance}
@@ -2034,17 +2085,199 @@ export function ImageConverter() {
                             Undo crop
                           </button>
                         )}
-                      </div>
-                    </div>
+            </div>
+            {!isPortal && (
+              <button
+                type="button"
+                onClick={() => setCaptureModalOpen(true)}
+                className="hidden md:flex items-center gap-1.5 h-9 px-3 rounded-[10px] text-[13px] font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              >
+                <Globe size={14} />
+                Capture from URL
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleDownloadSingle}
+              disabled={converting || selected.outputWidth < 1 || selected.outputHeight < 1}
+              className="flex items-center gap-2 h-9 px-3.5 rounded-[10px] text-[13px] font-semibold text-slate-900 dark:text-white bg-white dark:bg-slate-800 ring-1 ring-inset ring-black/15 dark:ring-white/15 hover:ring-black/30 dark:hover:ring-white/30 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+            >
+              {converting && convertProgress === 0 ? (
+                <div className="w-3.5 h-3.5 border-2 border-slate-300 border-t-slate-700 rounded-full animate-spin" />
+              ) : (
+                <Download size={15} />
+              )}
+              {converting && convertProgress === 0 ? "Converting..." : `Download as ${outputFormat.toUpperCase()}`}
+            </button>
+            {library && (
+              <button
+                type="button"
+                onClick={handleSaveToLibrary}
+                disabled={savingToLibrary || converting || selected.outputWidth < 1 || selected.outputHeight < 1}
+                className="flex items-center gap-2 h-9 px-3.5 rounded-[10px] text-[13px] font-semibold text-white bg-[#C41230] hover:bg-[#a50e27] shadow-[inset_0_1px_0_rgba(255,255,255,.2),0_6px_14px_-6px_rgba(196,18,48,.65)] disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+              >
+                <Save size={15} />
+                {savingToLibrary ? "Saving..." : selected.libraryId ? `Save changes to ${libraryName}` : `Save to ${libraryName}`}
+              </button>
+            )}
+          </div>
 
-                    {/* Image area — adapts to image aspect ratio */}
+          <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[264px_minmax(0,1fr)_320px]">
+            {/* LEFT: where the photo is going */}
+            <aside className="tk-panel order-2 lg:order-none bg-white dark:bg-slate-900 border-r border-black/[0.07] dark:border-white/[0.08] lg:overflow-y-auto">
+              <div className="px-[18px] pt-[18px] pb-2.5">
+                <h3 className="text-[13px] font-semibold text-slate-900 dark:text-white">{hasClientSizes ? "Your sizes" : "Sizes"}</h3>
+                <p className="text-[12.5px] text-slate-500 dark:text-slate-400 mt-0.5">Pick where this photo will go.</p>
+              </div>
+              <div className="px-2.5 pb-3 flex flex-col gap-0.5">
+                <button type="button" onClick={handlePickOriginal} className={sizeRowClass(!activeSizeKey && !selected.cropApplied && !selected.fixedSize)}>
+                  <SizeGlyph w={selected.naturalWidth} h={selected.naturalHeight} active={!activeSizeKey && !selected.cropApplied && !selected.fixedSize} />
+                  <span className="min-w-0">
+                    <span className="block text-[13px] font-medium leading-tight">Original</span>
+                    <span className="block text-[11.5px] text-slate-500 dark:text-slate-400 tabular-nums">Keep the photo's own shape</span>
+                  </span>
+                </button>
+                <div className="h-px bg-black/[0.07] dark:bg-white/[0.08] mx-2.5 my-2" />
+                {presetGroups.map((group) => (
+                  <div key={group.label} className="flex flex-col gap-0.5">
+                    {presetGroups.length > 1 && (
+                      <p className="px-2.5 pt-3 pb-1 text-[10.5px] font-semibold tracking-[0.08em] uppercase text-slate-400 dark:text-slate-500">{group.label}</p>
+                    )}
+                    {group.presets.map((p) => {
+                      const key = buildPresetKey(group.label, p.label)
+                      const active = activeSizeKey === key
+                      return (
+                        <button key={key} type="button" onClick={() => handlePresetChange(key)} className={sizeRowClass(active)}>
+                          <SizeGlyph w={p.width} h={p.height} active={active} />
+                          <span className="min-w-0">
+                            <span className="block text-[13px] font-medium leading-tight truncate">{p.label}</span>
+                            <span className="block text-[11.5px] text-slate-500 dark:text-slate-400 tabular-nums">{p.width} × {p.height}</span>
+                          </span>
+                          {active && <Check size={15} className="ml-auto flex-shrink-0 text-[#C41230]" />}
+                        </button>
+                      )
+                    })}
+                  </div>
+                ))}
+              </div>
+              <div className="border-t border-black/[0.07] dark:border-white/[0.08]">
+                    {/* Dimensions */}
+                    <div className="tk-sec">
+                      <div className="flex items-center justify-between mb-2">
+                        <Label className="text-[12px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                          Output Dimensions
+                        </Label>
+                        {(mode === "convert" || selected.cropApplied) && (
+                          <span className="flex items-center gap-1 text-[10px] text-emerald-500 dark:text-emerald-400 font-medium">
+                            <Link2 size={10} />
+                            Aspect locked
+                          </span>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-[1fr_auto_1fr] gap-2 items-end">
+                        <div>
+                          <Label className="text-[11px] text-slate-400 mb-1 block">Width (px)</Label>
+                          <Input
+                            type="number" min={1}
+                            value={selected.outputWidth || ""}
+                            onChange={(e) => handleWidthChange(e.target.value)}
+                            className="text-[13px]"
+                            disabled={selected.cropApplied}
+                          />
+                        </div>
+                        <div className="pb-2">
+                          <X size={12} className="text-slate-300 dark:text-slate-600" />
+                        </div>
+                        <div>
+                          <Label className="text-[11px] text-slate-400 mb-1 block">Height (px)</Label>
+                          <Input
+                            type="number" min={1}
+                            value={selected.outputHeight || ""}
+                            onChange={(e) => handleHeightChange(e.target.value)}
+                            className="text-[13px]"
+                            disabled={selected.cropApplied}
+                          />
+                        </div>
+                      </div>
+                      {showFramedPreview && selectedFrameLayout && (
+                        <p className="text-[11px] leading-snug text-slate-500 dark:text-slate-400 mt-2">
+                          {selectedFrameLayout.fit === "grow"
+                            ? `Image size. With the border and shadow, the final file is ${selectedFrameLayout.fileWidth}×${selectedFrameLayout.fileHeight}.`
+                            : "The final file stays this size, and the image shrinks inside it."}
+                        </p>
+                      )}
+                    </div>
+              </div>
+            </aside>
+
+            {/* CENTER: the photo */}
+            <section className="dark tk-stage relative order-1 lg:order-none min-w-0 flex flex-col text-slate-200">
+              <div className="relative z-[1] flex-shrink-0 flex justify-center pt-4 px-4">
+                      <div className="flex gap-0.5 p-1 rounded-xl bg-[#1c1d24]/90 ring-1 ring-white/10 shadow-lg shadow-black/40 backdrop-blur">
+                        <button
+                          onClick={() => {
+                            if (selected.cropApplied) { setMode("convert"); return }
+                            setMode("convert")
+                            setAspect(undefined)
+                            setPresetKey("")
+                            updateImage(selected.id, {
+                              outputWidth: selected.naturalWidth,
+                              outputHeight: selected.naturalHeight,
+                              fixedSize: false,
+                            })
+                          }}
+                          className={`flex items-center justify-center gap-1.5 px-3.5 h-8 rounded-lg text-[12.5px] font-medium transition-all
+                            ${mode !== "erase" && (mode === "convert" || selected.cropApplied)
+                              ? "bg-white text-slate-900 shadow-sm"
+                              : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300"
+                            }`}
+                        >
+                          <ArrowRightLeft size={14} />
+                          Convert
+                        </button>
+                        <button
+                          onClick={() => {
+                            if (selected.cropApplied) {
+                              handleUndoCrop()
+                              return
+                            }
+                            setMode("crop")
+                            if (selected.outputWidth > 0 && selected.outputHeight > 0) {
+                              setAspect(selected.outputWidth / selected.outputHeight)
+                            }
+                          }}
+                          className={`flex items-center justify-center gap-1.5 px-3.5 h-8 rounded-lg text-[12.5px] font-medium transition-all
+                            ${mode === "crop" && !selected.cropApplied
+                              ? "bg-white text-slate-900 shadow-sm"
+                              : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300"
+                            }`}
+                        >
+                          <Crop size={14} />
+                          {selected.cropApplied ? "Re-crop" : "Crop"}
+                        </button>
+                        <button
+                          onClick={() => setMode("erase")}
+                          className={`flex items-center justify-center gap-1.5 px-3.5 h-8 rounded-lg text-[12.5px] font-medium transition-all
+                            ${mode === "erase"
+                              ? "bg-white text-slate-900 shadow-sm"
+                              : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300"
+                            }`}
+                        >
+                          <Eraser size={14} />
+                          Erase
+                        </button>
+                      </div>
+              </div>
+              <div className="relative z-[1] flex-1 min-h-0 flex items-center justify-center px-6 py-5 lg:overflow-auto">
+                <div className="w-full max-w-[980px] flex flex-col items-center">
+                  <div className="w-full flex justify-center [&>div]:max-w-full shadow-[0_30px_70px_-30px_rgba(0,0,0,.8)]">
                     {mode === "crop" && !selected.cropApplied ? (
                       <div
-                        className="relative bg-[#f0f0f0] dark:bg-slate-950"
+                        className="relative w-full rounded-md overflow-hidden"
                         style={{
                           aspectRatio: `${selected.naturalWidth} / ${selected.naturalHeight}`,
                           minHeight: 200,
-                          maxHeight: 520,
+                          maxHeight: "min(64vh, 680px)",
                         }}
                       >
                         <Cropper
@@ -2061,14 +2294,14 @@ export function ImageConverter() {
                       </div>
                     ) : mode === "erase" ? (
                       <div
-                        className="relative flex items-center justify-center bg-[#f0f0f0] dark:bg-slate-950"
-                        style={{ maxHeight: 520 }}
+                        className="relative flex items-center justify-center"
+                        style={{ maxHeight: "min(64vh, 680px)" }}
                       >
                         <div
                           className="relative"
                           style={{
                             aspectRatio: `${selected.naturalWidth} / ${selected.naturalHeight}`,
-                            maxHeight: 500,
+                            maxHeight: "min(62vh, 660px)",
                             maxWidth: "100%",
                             boxShadow: "0 0 0 2px rgba(236, 72, 153, 0.4)",
                             borderRadius: 4,
@@ -2107,14 +2340,14 @@ export function ImageConverter() {
                       </div>
                     ) : (
                       <div
-                        className="relative flex items-center justify-center"
+                        className="relative flex items-center justify-center rounded-md overflow-hidden"
                         style={showFramedPreview ? {
                           backgroundColor: BACKDROP_COLORS[previewBackdrop],
                         } : selected.bgRemoved ? {
                           backgroundImage: "repeating-conic-gradient(#e2e8f0 0% 25%, #fff 0% 50%)",
                           backgroundSize: "16px 16px",
                         } : {
-                          backgroundColor: "#f0f0f0",
+                          
                         }}
                       >
                         {showFramedPreview ? (
@@ -2136,7 +2369,7 @@ export function ImageConverter() {
                           alt="Preview"
                           className="max-w-full block relative z-[1]"
                           style={{
-                            maxHeight: 500,
+                            maxHeight: "min(62vh, 660px)",
                             ...(selected.cropApplied ? {
                               boxShadow: "inset 0 0 0 2px rgba(16, 185, 129, 0.3)",
                             } : {}),
@@ -2225,7 +2458,16 @@ export function ImageConverter() {
                         )}
                       </div>
                     )}
-
+                  </div>
+                  {mode !== "crop" && mode !== "erase" && (
+                    <p className="mt-3 text-[11.5px] text-slate-400 tabular-nums">
+                      <span className="font-semibold text-slate-100">{selected.blockLabel || (selected.cropApplied ? "Cropped" : "Original")}</span>
+                      {" · "}{selectedFrameLayout?.fileWidth ?? selected.outputWidth} × {selectedFrameLayout?.fileHeight ?? selected.outputHeight} px
+                    </p>
+                  )}
+                </div>
+              </div>
+              <div className="relative z-[1] flex-shrink-0">
                     {showFramedPreview && (
                       <PreviewControls
                         backdrop={previewBackdrop}
@@ -2236,10 +2478,11 @@ export function ImageConverter() {
                         onComparingChange={setComparingFrame}
                       />
                     )}
-
-                    {/* Bottom bar: zoom + apply crop */}
                     {mode === "crop" && !selected.cropApplied && (
-                      <div className="flex items-center gap-3 px-4 py-3 border-t border-slate-100 dark:border-slate-800">
+                      <p className="px-5 pb-1 text-center text-[12px] text-slate-400">Drag the photo to frame it, then apply.</p>
+                    )}
+                    {mode === "crop" && !selected.cropApplied && (
+                      <div className="flex items-center gap-3 px-5 py-3 border-t border-white/10">
                         <ZoomIn size={14} className="text-slate-400 flex-shrink-0" />
                         <input
                           type="range"
@@ -2258,7 +2501,7 @@ export function ImageConverter() {
                           onClick={handleApplyCrop}
                           disabled={applyingCrop || !croppedAreaPixels}
                           className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-medium
-                                     bg-emerald-500 text-white hover:bg-emerald-600
+                                     bg-[#C41230] text-white hover:bg-[#a50e27]
                                      disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                         >
                           {applyingCrop ? (
@@ -2270,46 +2513,9 @@ export function ImageConverter() {
                         </button>
                       </div>
                     )}
-                  </>
-                ) : (
-                  /* Drop zone when no image selected */
-                  <div
-                    onDragOver={(e) => { e.preventDefault(); setIsDragging(true) }}
-                    onDragLeave={() => setIsDragging(false)}
-                    onDrop={handleDrop}
-                    onClick={() => fileInputRef.current?.click()}
-                    className={`cursor-pointer border-2 border-dashed transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] flex flex-col items-center justify-center py-20 gap-4 rounded-xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/15
-                      ${isDragging
-                        ? "border-emerald-400 bg-emerald-50/50 dark:bg-emerald-950/20 shadow-[0_0_0_4px_rgba(16,185,129,0.1)]"
-                        : "border-slate-200 dark:border-slate-700 hover:border-emerald-300 dark:hover:border-emerald-700 hover:bg-emerald-50/20 dark:hover:bg-emerald-950/10"
-                      }`}
-                  >
-                    <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-50 to-teal-50 dark:from-emerald-950/40 dark:to-teal-950/40 border border-emerald-100 dark:border-emerald-900/50 flex items-center justify-center">
-                      <Upload size={24} className="text-emerald-500 dark:text-emerald-400" strokeWidth={1.5} />
-                    </div>
-                    <div className="text-center">
-                      <p className="text-[15px] font-medium text-slate-700 dark:text-slate-300">
-                        Drop images here or click to browse
-                      </p>
-                      <p className="text-[13px] text-slate-400 dark:text-slate-500 mt-1">
-                        PNG, JPEG, HEIC, GIF, BMP, TIFF &mdash; select multiple
-                      </p>
-                    </div>
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="image/*,.heic,.heif"
-                      multiple
-                      onChange={handleFileChange}
-                      className="hidden"
-                    />
-                  </div>
-                )}
-
-                  {/* Filmstrip — inside left column so it hugs the image */}
-                  {images.length > 0 && (
-                  <div className="mt-3">
-                    <div className="flex flex-wrap items-center gap-2 pb-2">
+              </div>
+              <div className="relative z-[1] flex-shrink-0 border-t border-white/10 bg-black/30 px-4 py-3 overflow-x-auto">
+                    <div className="flex items-center gap-2">
                       {images.map((img) => (
                         <div
                           key={img.id}
@@ -2318,13 +2524,13 @@ export function ImageConverter() {
                           onDragOver={(e) => handleFilmDragOver(e, img.id)}
                           onDragEnd={handleFilmDragEnd}
                           onClick={() => selectImage(img.id)}
-                          className={`relative group rounded-xl overflow-hidden border-2 transition-all duration-150 cursor-pointer
+                          className={`relative group flex-shrink-0 rounded-lg overflow-hidden border-2 transition-all duration-150 cursor-pointer
                             ${dragItemId === img.id ? "opacity-40" : ""}
                             ${img.id === selectedId
-                              ? "border-emerald-500 shadow-lg shadow-emerald-500/20"
+                              ? "border-white shadow-lg shadow-black/40"
                               : "border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600"
                             }`}
-                          style={{ width: 72, height: 72 }}
+                          style={{ width: 60, height: 60 }}
                         >
                           <img
                             src={img.src}
@@ -2384,7 +2590,7 @@ export function ImageConverter() {
                       {/* Add more */}
                       <button
                         onClick={() => addInputRef.current?.click()}
-                        className="flex-shrink-0 w-[72px] h-[72px] rounded-xl border-2 border-dashed border-slate-200 dark:border-slate-700 hover:border-emerald-300 dark:hover:border-emerald-600 flex flex-col items-center justify-center gap-0.5 transition-colors"
+                        className="flex-shrink-0 w-[60px] h-[60px] rounded-lg border-2 border-dashed border-slate-200 dark:border-slate-700 hover:border-emerald-300 dark:hover:border-emerald-600 flex flex-col items-center justify-center gap-0.5 transition-colors"
                       >
                         <Plus size={18} className="text-slate-400 dark:text-slate-500" />
                         <span className="text-[9px] text-slate-400 dark:text-slate-500 font-medium">Add</span>
@@ -2398,254 +2604,180 @@ export function ImageConverter() {
                         className="hidden"
                       />
                     </div>
+              </div>
+            </section>
 
-                    {/* Summary bar */}
-                    <div className="flex items-center justify-between mt-2">
-                      <span className="text-[12px] text-slate-400 dark:text-slate-500">
-                        {images.length} image{images.length !== 1 ? "s" : ""}
-                        {convertedCount > 0 && (
-                          <span className="text-emerald-500 ml-1.5">
-                            · {convertedCount} converted
-                          </span>
-                        )}
-                      </span>
-                      <div className="flex items-center gap-3">
-                        {images.length > 1 && (
-                          <button
-                            onClick={() => { setBatchRenameOpen(!batchRenameOpen); handleBatchRenameReset() }}
-                            className={`text-[11px] font-medium transition-colors flex items-center gap-1 ${
-                              batchRenameOpen
-                                ? "text-emerald-600 dark:text-emerald-400"
-                                : "text-slate-400 hover:text-emerald-500 dark:hover:text-emerald-400"
-                            }`}
-                          >
-                            <TextCursorInput size={11} />
-                            Batch Rename
+            {/* RIGHT: how it looks and how it exports */}
+            <aside className="tk-panel order-3 lg:order-none bg-white dark:bg-slate-900 border-l border-black/[0.07] dark:border-white/[0.08] lg:overflow-y-auto">
+              <div className="m-4 mb-0 p-3.5 rounded-[13px] bg-slate-50 dark:bg-slate-800/60 ring-1 ring-inset ring-black/[0.07] dark:ring-white/[0.08] flex items-center gap-3">
+                <span className="w-[42px] h-[42px] rounded-[10px] bg-white dark:bg-slate-900 ring-1 ring-black/[0.07] dark:ring-white/[0.08] grid place-items-center flex-shrink-0">
+                  <SizeGlyph w={selected.outputWidth || 1} h={selected.outputHeight || 1} />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-[13.5px] font-semibold text-slate-900 dark:text-white truncate">
+                    {selected.blockLabel || (selected.cropApplied ? "Custom crop" : selected.fixedSize ? "Framing" : "Original")}
+                  </span>
+                  <span className="block text-[12px] text-slate-500 dark:text-slate-400 tabular-nums">
+                    {selectedFrameLayout?.fileWidth ?? selected.outputWidth} × {selectedFrameLayout?.fileHeight ?? selected.outputHeight} px
+                    {selected.cropApplied && (
+                      <button type="button" onClick={handleUndoCrop} className="ml-2 font-medium text-slate-700 dark:text-slate-200 underline underline-offset-2">Reframe</button>
+                    )}
+                  </span>
+                </span>
+              </div>
+                    {/* Eraser controls (shown in erase mode) */}
+                    {mode === "erase" && (
+                      <div className="tk-sec space-y-3">
+                        <Label className="text-[12px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                          <Eraser size={12} />
+                          Brush Size
+                        </Label>
+                        <div className="flex items-center gap-2">
+                          <button onClick={() => setEraserBrush(s => Math.max(5, s - 8))} className="w-7 h-7 flex items-center justify-center rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 transition-colors">
+                            <Minus size={13} />
                           </button>
-                        )}
-                        <button
-                          onClick={handleClearAll}
-                          className="text-[11px] text-slate-400 hover:text-red-500 dark:hover:text-red-400 transition-colors flex items-center gap-1"
-                        >
-                          <Trash2 size={11} />
-                          Clear all
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Batch Rename Panel */}
-                    {batchRenameOpen && images.length > 1 && (
-                      <div className="mt-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden animate-in slide-in-from-top-2 duration-200">
-                        {/* Header */}
-                        <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-slate-800">
-                          <div className="flex items-center gap-2">
-                            <TextCursorInput size={14} className="text-emerald-500" />
-                            <span className="text-[13px] font-semibold text-slate-700 dark:text-slate-200">
-                              Batch Rename
-                            </span>
-                            <span className="text-[11px] text-slate-400 dark:text-slate-500">
-                              {images.length} files
-                            </span>
-                          </div>
-                          <button
-                            onClick={() => setBatchRenameOpen(false)}
-                            className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors"
-                          >
-                            <X size={14} />
+                          <input
+                            type="range" min={5} max={200} value={eraserBrush}
+                            onChange={(e) => setEraserBrush(parseInt(e.target.value, 10))}
+                            className="flex-1 h-1.5 bg-slate-200 dark:bg-slate-600 rounded-full appearance-none cursor-pointer
+                              [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:h-4
+                              [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-[#C41230] [&::-webkit-slider-thumb]:cursor-pointer"
+                          />
+                          <span className="text-[12px] font-mono text-slate-500 w-8 text-right">{eraserBrush}</span>
+                          <button onClick={() => setEraserBrush(s => Math.min(200, s + 8))} className="w-7 h-7 flex items-center justify-center rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 transition-colors">
+                            <Plus size={13} />
                           </button>
                         </div>
 
-                        <div className="p-4 space-y-4">
-                          {/* Pattern builder */}
-                          <div className="grid grid-cols-[1fr_auto_auto] gap-2 items-end">
-                            <div>
-                              <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5 block">
-                                Name
-                              </label>
-                              <input
-                                type="text"
-                                value={renamePrefix}
-                                onChange={(e) => setRenamePrefix(e.target.value)}
-                                placeholder="e.g. campus-tour"
-                                autoFocus
-                                className="w-full h-9 px-3 text-[13px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 placeholder:text-slate-300 dark:placeholder:text-slate-600 outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-400 transition-all"
-                              />
-                            </div>
-                            <div>
-                              <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5 block">
-                                Sep
-                              </label>
-                              <div className="flex h-9 rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden">
-                                {(["-", "_", " "] as const).map((sep) => (
-                                  <button
-                                    key={sep}
-                                    onClick={() => setRenameSeparator(sep)}
-                                    className={`w-9 h-full text-[13px] font-mono transition-colors ${
-                                      renameSeparator === sep
-                                        ? "bg-emerald-500 text-white"
-                                        : "bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700"
-                                    }`}
-                                  >
-                                    {sep === " " ? "␣" : sep}
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-                            <div>
-                              <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5 block">
-                                Start
-                              </label>
-                              <input
-                                type="number"
-                                min={0}
-                                value={renameStartNum}
-                                onChange={(e) => setRenameStartNum(Math.max(0, parseInt(e.target.value) || 0))}
-                                className="w-16 h-9 px-2 text-[13px] text-center font-mono rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-400 transition-all"
-                              />
-                            </div>
-                          </div>
+                        <div className="flex gap-2">
+                          <button
+                            onClick={eraserUndo}
+                            disabled={eraserUndoRef.current.length === 0}
+                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 bg-slate-100 dark:bg-slate-800 disabled:opacity-40 transition-colors"
+                          >
+                            <Undo2 size={13} />
+                            Undo
+                          </button>
+                          <button
+                            onClick={eraserDone}
+                            className="flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-medium bg-slate-900 text-white hover:bg-slate-800 transition-colors"
+                          >
+                            <Check size={13} />
+                            Done Erasing
+                          </button>
+                        </div>
 
-                          {/* Options row */}
-                          <div className="flex items-center gap-4">
-                            <label className="flex items-center gap-2 cursor-pointer select-none">
-                              <input
-                                type="checkbox"
-                                checked={renameZeroPad}
-                                onChange={(e) => setRenameZeroPad(e.target.checked)}
-                                className="w-3.5 h-3.5 rounded border-slate-300 dark:border-slate-600 text-emerald-500 focus:ring-emerald-500/30"
-                              />
-                              <span className="text-[12px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
-                                <Hash size={11} />
-                                Zero-pad numbers
-                              </span>
-                            </label>
+                        {/* AI status */}
+                        {eraserModelLoading && (
+                          <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800/50">
+                            <Loader2 size={12} className="text-[#C41230] animate-spin" />
+                            <span className="text-[11px] text-slate-500 dark:text-slate-400">Downloading AI model... {eraserModelProgress}%</span>
                           </div>
+                        )}
+                        {eraserModelReady && !eraserModelLoading && (
+                          <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-green-50 dark:bg-green-950/30 border border-green-200 dark:border-green-800/50">
+                            <Zap size={12} className="text-green-500" />
+                            <span className="text-[11px] font-medium text-green-700 dark:text-green-400">AI Ready</span>
+                          </div>
+                        )}
 
-                          {/* Live preview */}
-                          <div>
-                            <div className="flex items-center gap-1.5 mb-2">
-                              <Eye size={11} className="text-slate-400" />
-                              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                                Preview
-                              </span>
-                            </div>
-                            <div className="bg-slate-50 dark:bg-slate-800/50 rounded-lg border border-slate-100 dark:border-slate-700/50 max-h-[140px] overflow-y-auto">
-                              {images.map((img, i) => (
-                                <div
-                                  key={img.id}
-                                  className={`flex items-center gap-3 px-3 py-1.5 text-[12px] ${
-                                    i !== images.length - 1 ? "border-b border-slate-100 dark:border-slate-700/30" : ""
-                                  }`}
-                                >
-                                  <img src={img.src} alt="" className="w-6 h-6 rounded object-cover flex-shrink-0" />
-                                  <span className="text-slate-400 dark:text-slate-500 truncate flex-1 font-mono">
-                                    {img.fileName}
-                                  </span>
-                                  <ArrowRightLeft size={10} className="text-slate-300 dark:text-slate-600 flex-shrink-0" />
-                                  <span className={`truncate flex-1 font-mono font-medium text-right ${
-                                    renamePrefix.trim()
-                                      ? "text-emerald-600 dark:text-emerald-400"
-                                      : "text-slate-300 dark:text-slate-600"
-                                  }`}>
-                                    {batchRenamePreview[i]}
-                                  </span>
-                                </div>
-                              ))}
-                            </div>
+                        {/* Status toast */}
+                        {eraserStatus && (
+                          <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800/50">
+                            <span className="text-[11px] text-pink-600 dark:text-pink-400">{eraserStatus}</span>
                           </div>
+                        )}
 
-                          {/* Actions */}
-                          <div className="flex items-center gap-2">
-                            <button
-                              onClick={handleBatchRenameApply}
-                              disabled={!renamePrefix.trim()}
-                              className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-[13px] font-medium bg-emerald-500 text-white hover:bg-emerald-600 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm"
-                            >
-                              <Check size={14} />
-                              Rename {images.length} Files
-                            </button>
-                            <button
-                              onClick={handleBatchRenameReset}
-                              className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-[12px] font-medium text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors"
-                            >
-                              <RotateCcw size={12} />
-                              Reset
-                            </button>
-                          </div>
+                        <p className="text-[10px] text-slate-400 dark:text-slate-500 text-center">
+                          Paint on image to erase &middot; <kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[9px]">[</kbd> <kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[9px]">]</kbd> brush size &middot; <kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[9px]">Esc</kbd> done
+                        </p>
+                      </div>
+                    )}
+              <div className="[&>div]:!rounded-none [&>div]:!border-0 [&>div]:!shadow-none [&>div]:!bg-transparent border-b border-black/[0.07] dark:border-white/[0.08] px-0.5 py-0.5">
+                    {/* Border and shadow */}
+                    {frameToolsAvailable ? (
+                      <BorderShadowCard
+                        frame={selected.frame}
+                        layout={selectedFrameLayout}
+                        outputWidth={selected.outputWidth}
+                        outputHeight={selected.outputHeight}
+                        format={outputFormat}
+                        imageCount={images.length}
+                        isCutout={selected.bgRemoved}
+                        edgeBright={edgeBright}
+                        onChange={updateFrame}
+                        onReset={resetFrame}
+                        onApplyToAll={applyFrameToAll}
+                      />
+                    ) : selectedFrameLayout && (
+                      <p className="px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 text-[12px] text-slate-500 dark:text-slate-400">
+                        Border and shadow are hidden while you work on the image. They come back when you finish.
+                      </p>
+                    )}
+              </div>
+                    {formatChoices.length > 1 ? (
+                    <div className="tk-sec">
+                      <Label className="text-[12px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2 block">
+                        Output Format
+                      </Label>
+                      <div className="flex gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
+                        {formatChoices.map((fmt) => (
+                          <button
+                            key={fmt}
+                            onClick={() => setOutputFormat(fmt)}
+                            className={`flex-1 py-2 rounded-lg text-[13px] font-medium transition-all ${
+                              outputFormat === fmt
+                                ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm"
+                                : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300"
+                            }`}
+                          >
+                            {fmt.toUpperCase()}
+                          </button>
+                        ))}
+                      </div>
+                      {selected.bgRemoved && outputFormat === "jpeg" && (
+                        <p className="text-[11px] text-amber-600 dark:text-amber-400 flex items-center gap-1.5 mt-2">
+                          <AlertCircle size={11} />
+                          JPEG doesn't support transparency
+                        </p>
+                      )}
+                    </div>
+                    ) : (
+                      <div className="tk-sec flex items-center gap-2 text-[13px]">
+                        <span className="font-semibold text-slate-900 dark:text-white">Format</span>
+                        <span className="ml-auto text-[12px] text-slate-500 dark:text-slate-400">Set for your site</span>
+                        <span className="px-2 h-6 inline-flex items-center rounded-[7px] bg-slate-50 dark:bg-slate-800 ring-1 ring-inset ring-black/[0.08] dark:ring-white/10 text-[12px] font-semibold text-slate-900 dark:text-white">
+                          {outputFormat === "webp" ? "WebP" : outputFormat.toUpperCase()}
+                        </span>
+                      </div>
+                    )}
+                    {/* Quality (only for lossy formats) */}
+                    {outputFormat !== "png" && (
+                      <div className="tk-sec">
+                        <div className="flex items-center justify-between mb-2">
+                          <Label className="text-[12px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                            Quality
+                          </Label>
+                          <span className="text-[13px] font-mono font-medium text-slate-700 dark:text-slate-300">
+                            {quality}%
+                          </span>
+                        </div>
+                        <input
+                          type="range" min={1} max={100}
+                          value={quality}
+                          onChange={(e) => setQuality(Number(e.target.value))}
+                          className="w-full h-1.5 bg-slate-200 dark:bg-slate-600 rounded-full appearance-none cursor-pointer
+                                     [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:h-4
+                                     [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-emerald-500 [&::-webkit-slider-thumb]:cursor-pointer"
+                        />
+                        <div className="flex justify-between text-[10px] text-slate-400 mt-1">
+                          <span>Smaller file</span>
+                          <span>Higher quality</span>
                         </div>
                       </div>
                     )}
-                  </div>
-                  )}
-              </div>
-            </div>
-
-              {/* RIGHT — Controls or Features */}
-              {selected ? (
-                  <div className="space-y-4">
-                    {/* Mode toggle */}
-                    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4">
-                      <Label className="text-[12px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2 block">
-                        Mode
-                      </Label>
-                      <div className="flex gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
-                        <button
-                          onClick={() => {
-                            if (selected.cropApplied) return
-                            setMode("convert")
-                            setAspect(undefined)
-                            setPresetKey("")
-                            updateImage(selected.id, {
-                              outputWidth: selected.naturalWidth,
-                              outputHeight: selected.naturalHeight,
-                              fixedSize: false,
-                            })
-                          }}
-                          className={`flex items-center justify-center gap-1.5 flex-1 py-2 rounded-lg text-[13px] font-medium transition-all
-                            ${mode === "convert" || selected.cropApplied
-                              ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm"
-                              : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300"
-                            }`}
-                        >
-                          <ArrowRightLeft size={14} />
-                          Convert
-                        </button>
-                        <button
-                          onClick={() => {
-                            if (selected.cropApplied) {
-                              handleUndoCrop()
-                              return
-                            }
-                            setMode("crop")
-                            if (selected.outputWidth > 0 && selected.outputHeight > 0) {
-                              setAspect(selected.outputWidth / selected.outputHeight)
-                            }
-                          }}
-                          className={`flex items-center justify-center gap-1.5 flex-1 py-2 rounded-lg text-[13px] font-medium transition-all
-                            ${mode === "crop" && !selected.cropApplied
-                              ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm"
-                              : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300"
-                            }`}
-                        >
-                          <Crop size={14} />
-                          {selected.cropApplied ? "Re-crop" : "Crop"}
-                        </button>
-                        <button
-                          onClick={() => setMode("erase")}
-                          className={`flex items-center justify-center gap-1.5 flex-1 py-2 rounded-lg text-[13px] font-medium transition-all
-                            ${mode === "erase"
-                              ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm"
-                              : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300"
-                            }`}
-                        >
-                          <Eraser size={14} />
-                          Erase
-                        </button>
-                      </div>
-                    </div>
-
                     {/* Background Removal */}
-                    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4">
+                    <div className="tk-sec">
                       <div className="flex items-center justify-between mb-2">
                         <Label className="text-[12px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
                           <Sparkles size={12} />
@@ -2684,7 +2816,7 @@ export function ImageConverter() {
                           <button
                             onClick={handleRemoveBg}
                             disabled={bgRemoving}
-                            className="w-full flex items-center justify-center gap-2 h-9 rounded-xl text-[13px] font-medium bg-gradient-to-r from-purple-500 to-violet-500 hover:from-purple-600 hover:to-violet-600 text-white shadow-sm shadow-purple-500/20 disabled:opacity-60 disabled:cursor-not-allowed transition-all"
+                            className="w-full flex items-center justify-center gap-2 h-9 rounded-xl text-[13px] font-medium bg-slate-900 hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200 text-white disabled:opacity-60 disabled:cursor-not-allowed transition-all"
                           >
                             {bgRemoving ? (
                               <>
@@ -2710,10 +2842,9 @@ export function ImageConverter() {
                         </div>
                       )}
                     </div>
-
                     {/* AI Enhance / Upscale (upscaling matters most to clients). */}
                     {enhanceAllowed && (
-                    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4">
+                    <div className="tk-sec">
                       <div className="flex items-center justify-between mb-2">
                         <Label className="text-[12px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
                           <Wand2 size={12} />
@@ -2814,248 +2945,9 @@ export function ImageConverter() {
                       </div>
                     </div>
                     )}
-
-                    {/* Border and shadow */}
-                    {frameToolsAvailable ? (
-                      <BorderShadowCard
-                        frame={selected.frame}
-                        layout={selectedFrameLayout}
-                        outputWidth={selected.outputWidth}
-                        outputHeight={selected.outputHeight}
-                        format={outputFormat}
-                        imageCount={images.length}
-                        isCutout={selected.bgRemoved}
-                        edgeBright={edgeBright}
-                        onChange={updateFrame}
-                        onReset={resetFrame}
-                        onApplyToAll={applyFrameToAll}
-                      />
-                    ) : selectedFrameLayout && (
-                      <p className="px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 text-[12px] text-slate-500 dark:text-slate-400">
-                        Border and shadow are hidden while you work on the image. They come back when you finish.
-                      </p>
-                    )}
-
-                    {/* Eraser controls (shown in erase mode) */}
-                    {mode === "erase" && (
-                      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-pink-200 dark:border-pink-800/50 shadow-sm p-4 space-y-3">
-                        <Label className="text-[12px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                          <Eraser size={12} />
-                          Brush Size
-                        </Label>
-                        <div className="flex items-center gap-2">
-                          <button onClick={() => setEraserBrush(s => Math.max(5, s - 8))} className="w-7 h-7 flex items-center justify-center rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 transition-colors">
-                            <Minus size={13} />
-                          </button>
-                          <input
-                            type="range" min={5} max={200} value={eraserBrush}
-                            onChange={(e) => setEraserBrush(parseInt(e.target.value, 10))}
-                            className="flex-1 h-1.5 bg-slate-200 dark:bg-slate-600 rounded-full appearance-none cursor-pointer
-                              [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:h-4
-                              [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-pink-500 [&::-webkit-slider-thumb]:cursor-pointer"
-                          />
-                          <span className="text-[12px] font-mono text-slate-500 w-8 text-right">{eraserBrush}</span>
-                          <button onClick={() => setEraserBrush(s => Math.min(200, s + 8))} className="w-7 h-7 flex items-center justify-center rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 transition-colors">
-                            <Plus size={13} />
-                          </button>
-                        </div>
-
-                        <div className="flex gap-2">
-                          <button
-                            onClick={eraserUndo}
-                            disabled={eraserUndoRef.current.length === 0}
-                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 bg-slate-100 dark:bg-slate-800 disabled:opacity-40 transition-colors"
-                          >
-                            <Undo2 size={13} />
-                            Undo
-                          </button>
-                          <button
-                            onClick={eraserDone}
-                            className="flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-medium bg-pink-500 text-white hover:bg-pink-600 transition-colors"
-                          >
-                            <Check size={13} />
-                            Done Erasing
-                          </button>
-                        </div>
-
-                        {/* AI status */}
-                        {eraserModelLoading && (
-                          <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800/50">
-                            <Loader2 size={12} className="text-pink-500 animate-spin" />
-                            <span className="text-[11px] text-slate-500 dark:text-slate-400">Downloading AI model... {eraserModelProgress}%</span>
-                          </div>
-                        )}
-                        {eraserModelReady && !eraserModelLoading && (
-                          <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-green-50 dark:bg-green-950/30 border border-green-200 dark:border-green-800/50">
-                            <Zap size={12} className="text-green-500" />
-                            <span className="text-[11px] font-medium text-green-700 dark:text-green-400">AI Ready</span>
-                          </div>
-                        )}
-
-                        {/* Status toast */}
-                        {eraserStatus && (
-                          <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-pink-50 dark:bg-pink-950/30">
-                            <span className="text-[11px] text-pink-600 dark:text-pink-400">{eraserStatus}</span>
-                          </div>
-                        )}
-
-                        <p className="text-[10px] text-slate-400 dark:text-slate-500 text-center">
-                          Paint on image to erase &middot; <kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[9px]">[</kbd> <kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[9px]">]</kbd> brush size &middot; <kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[9px]">Esc</kbd> done
-                        </p>
-                      </div>
-                    )}
-
-                    {/* Crop applied indicator */}
-                    {selected.cropApplied && (
-                      <div className="flex items-center gap-2 px-4 py-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50">
-                        <Check size={14} className="text-emerald-500" />
-                        <span className="text-[12px] font-medium text-emerald-700 dark:text-emerald-300">
-                          Crop applied: {selected.outputWidth}×{selected.outputHeight}
-                        </span>
-                        <button
-                          onClick={handleUndoCrop}
-                          className="ml-auto text-[11px] font-medium text-amber-600 dark:text-amber-400 hover:underline"
-                        >
-                          Undo
-                        </button>
-                      </div>
-                    )}
-
-                    {/* Presets */}
-                    {mode === "crop" && !selected.cropApplied && (
-                      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4">
-                        <Label className="text-[12px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2 block">
-                          Size Preset
-                        </Label>
-                        <Select value={presetKey} onValueChange={handlePresetChange}>
-                          <SelectTrigger className="w-full">
-                            <SelectValue placeholder="Choose a preset..." />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {presetGroups.map((group) => (
-                              <SelectGroup key={group.label}>
-                                <SelectLabel>{group.label}</SelectLabel>
-                                {group.presets.map((p) => {
-                                  const key = buildPresetKey(group.label, p.label)
-                                  return (
-                                    <SelectItem key={key} value={key}>
-                                      {group.label !== "Common Ratios"
-                                        ? `${p.label} · ${p.width}×${p.height}`
-                                        : p.label}
-                                    </SelectItem>
-                                  )
-                                })}
-                              </SelectGroup>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    )}
-
-                    {/* Dimensions */}
-                    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4">
-                      <div className="flex items-center justify-between mb-2">
-                        <Label className="text-[12px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                          Output Dimensions
-                        </Label>
-                        {(mode === "convert" || selected.cropApplied) && (
-                          <span className="flex items-center gap-1 text-[10px] text-emerald-500 dark:text-emerald-400 font-medium">
-                            <Link2 size={10} />
-                            Aspect locked
-                          </span>
-                        )}
-                      </div>
-                      <div className="grid grid-cols-[1fr_auto_1fr] gap-2 items-end">
-                        <div>
-                          <Label className="text-[11px] text-slate-400 mb-1 block">Width (px)</Label>
-                          <Input
-                            type="number" min={1}
-                            value={selected.outputWidth || ""}
-                            onChange={(e) => handleWidthChange(e.target.value)}
-                            className="text-[13px]"
-                            disabled={selected.cropApplied}
-                          />
-                        </div>
-                        <div className="pb-2">
-                          <X size={12} className="text-slate-300 dark:text-slate-600" />
-                        </div>
-                        <div>
-                          <Label className="text-[11px] text-slate-400 mb-1 block">Height (px)</Label>
-                          <Input
-                            type="number" min={1}
-                            value={selected.outputHeight || ""}
-                            onChange={(e) => handleHeightChange(e.target.value)}
-                            className="text-[13px]"
-                            disabled={selected.cropApplied}
-                          />
-                        </div>
-                      </div>
-                      {showFramedPreview && selectedFrameLayout && (
-                        <p className="text-[11px] leading-snug text-slate-500 dark:text-slate-400 mt-2">
-                          {selectedFrameLayout.fit === "grow"
-                            ? `Image size. With the border and shadow, the final file is ${selectedFrameLayout.fileWidth}×${selectedFrameLayout.fileHeight}.`
-                            : "The final file stays this size, and the image shrinks inside it."}
-                        </p>
-                      )}
-                    </div>
-
-                    {/* Output Format */}
-                    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4">
-                      <Label className="text-[12px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2 block">
-                        Output Format
-                      </Label>
-                      <div className="flex gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
-                        {formatChoices.map((fmt) => (
-                          <button
-                            key={fmt}
-                            onClick={() => setOutputFormat(fmt)}
-                            className={`flex-1 py-2 rounded-lg text-[13px] font-medium transition-all ${
-                              outputFormat === fmt
-                                ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm"
-                                : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300"
-                            }`}
-                          >
-                            {fmt.toUpperCase()}
-                          </button>
-                        ))}
-                      </div>
-                      {selected.bgRemoved && outputFormat === "jpeg" && (
-                        <p className="text-[11px] text-amber-600 dark:text-amber-400 flex items-center gap-1.5 mt-2">
-                          <AlertCircle size={11} />
-                          JPEG doesn't support transparency
-                        </p>
-                      )}
-                    </div>
-
-                    {/* Quality (only for lossy formats) */}
-                    {outputFormat !== "png" && (
-                      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4">
-                        <div className="flex items-center justify-between mb-2">
-                          <Label className="text-[12px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                            Quality
-                          </Label>
-                          <span className="text-[13px] font-mono font-medium text-slate-700 dark:text-slate-300">
-                            {quality}%
-                          </span>
-                        </div>
-                        <input
-                          type="range" min={1} max={100}
-                          value={quality}
-                          onChange={(e) => setQuality(Number(e.target.value))}
-                          className="w-full h-1.5 bg-slate-200 dark:bg-slate-600 rounded-full appearance-none cursor-pointer
-                                     [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:h-4
-                                     [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-emerald-500 [&::-webkit-slider-thumb]:cursor-pointer"
-                        />
-                        <div className="flex justify-between text-[10px] text-slate-400 mt-1">
-                          <span>Smaller file</span>
-                          <span>Higher quality</span>
-                        </div>
-                      </div>
-                    )}
-
                     {/* Alt Text */}
                     {altTextAllowed && (
-                    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4">
+                    <div className="tk-sec">
                       <div className="flex items-center justify-between mb-2">
                         <Label className="text-[12px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
                           <FileImage size={12} />
@@ -3085,40 +2977,14 @@ export function ImageConverter() {
                       )}
                     </div>
                     )}
-
                     {/* Info card */}
-                    <div className="bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-2">
+                    <div className="tk-sec space-y-2">
                       <div className="flex items-center gap-1.5 text-[12px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">
                         <Info size={12} />
                         Details
                       </div>
 
                       {/* Editable file name */}
-                      <div className="flex items-center gap-2 mb-2">
-                        {editingName ? (
-                          <input
-                            autoFocus
-                            value={nameInput}
-                            onChange={(e) => setNameInput(e.target.value)}
-                            onBlur={commitRename}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") commitRename()
-                              if (e.key === "Escape") setEditingName(false)
-                            }}
-                            placeholder={naming?.example ?? undefined}
-                            className="flex-1 text-[12px] font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-md px-2 py-1 outline-none focus:ring-1 focus:ring-emerald-500"
-                          />
-                        ) : (
-                          <button
-                            onClick={startRename}
-                            className="flex items-center gap-1.5 text-[12px] font-medium text-slate-700 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors group"
-                            title="Rename file"
-                          >
-                            <span className="truncate max-w-[200px]">{stripExtension(selected.fileName)}</span>
-                            <Pencil size={10} className="text-slate-400 group-hover:text-emerald-500 flex-shrink-0" />
-                          </button>
-                        )}
-                      </div>
                       {naming && (
                         <p className="text-[11px] leading-snug text-slate-500 dark:text-slate-400 -mt-1 mb-2">
                           Name it {naming.hint ? <span className="font-medium">{naming.hint.toLowerCase()}</span> : "by page and content"}
@@ -3166,26 +3032,7 @@ export function ImageConverter() {
                         )}
                       </div>
                     </div>
-
-                    {/* Download */}
-                    <div className="space-y-2">
-                      <Button
-                        onClick={handleDownloadSingle}
-                        disabled={converting || selected.outputWidth < 1 || selected.outputHeight < 1}
-                        className="w-full h-10 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white font-medium rounded-xl shadow-lg shadow-emerald-500/20 transition-all"
-                      >
-                        {converting && convertProgress === 0 ? (
-                          <span className="flex items-center gap-2">
-                            <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                            Converting...
-                          </span>
-                        ) : (
-                          <span className="flex items-center gap-2">
-                            <Download size={15} />
-                            Download as {outputFormat.toUpperCase()}
-                          </span>
-                        )}
-                      </Button>
+                    <div className="tk-sec space-y-2">
                       {outputFormat === "webp" &&
                         !exportNotice &&
                         exportFormatFor(
@@ -3211,19 +3058,6 @@ export function ImageConverter() {
                           <AlertCircle size={13} className="flex-shrink-0 mt-0.5" />
                           <span>{exportError}</span>
                         </p>
-                      )}
-                      {library && (
-                        <Button
-                          onClick={handleSaveToLibrary}
-                          disabled={savingToLibrary || converting || selected.outputWidth < 1 || selected.outputHeight < 1}
-                          variant="outline"
-                          className="w-full h-10 rounded-xl font-medium"
-                        >
-                          <span className="flex items-center gap-2">
-                            <Save size={15} />
-                            {savingToLibrary ? "Saving..." : selected.libraryId ? `Save changes to ${libraryName}` : `Save to ${libraryName}`}
-                          </span>
-                        </Button>
                       )}
                       {library && (
                         <p className="text-[11px] leading-snug text-slate-500 dark:text-slate-400 text-center">
@@ -3401,33 +3235,262 @@ export function ImageConverter() {
                         </Button>
                       )}
                     </div>
-                  </div>
-              ) : (
-                /* Right panel — empty state features */
-                <div className="space-y-3">
-                  {[
-                    { icon: <Zap size={16} />, color: "text-amber-500", title: "Convert", desc: "PNG, JPEG, WebP output with quality control" },
-                    { icon: <Crop size={16} />, color: "text-violet-500", title: "Crop & Resize", desc: "Visual cropper + social media presets" },
-                    { icon: <Wand2 size={16} />, color: "text-blue-500", title: "AI Enhance", desc: "Upscale, denoise, deblur and retouch" },
-                    { icon: <Eraser size={16} />, color: "text-pink-500", title: "Magic Eraser", desc: "AI-powered object removal, paint to erase" },
-                    { icon: <Sparkles size={16} />, color: "text-purple-500", title: "Remove Background", desc: "One-click, runs locally, no API cost" },
-                    { icon: <Square size={16} />, color: "text-teal-500", title: "Border & Shadow", desc: "White border and drop shadow, previewed live" },
-                    { icon: <Layers size={16} />, color: "text-emerald-500", title: "Batch Export", desc: "Convert all images at once as ZIP" },
-                    { icon: <TextCursorInput size={16} />, color: "text-sky-500", title: "Batch Rename", desc: "Pattern-based naming with live preview" },
-                  ].filter((f) => (!isPortal || !PORTAL_HIDDEN_FEATURES.has(f.title)) && (enhanceAllowed || f.title !== "AI Enhance")).map((f) => (
-                    <div key={f.title} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-100 dark:border-slate-800 p-3 flex items-start gap-3">
-                      <span className={`mt-0.5 ${f.color}`}>{f.icon}</span>
-                      <div>
-                        <p className="text-[13px] font-semibold text-slate-700 dark:text-slate-200">{f.title}</p>
-                        <p className="text-[11px] text-slate-400 dark:text-slate-500">{f.desc}</p>
+              {images.length > 0 && (
+                <div className="tk-sec">
+                    {/* Summary bar */}
+                    <div className="flex items-center justify-between mt-2">
+                      <span className="text-[12px] text-slate-400 dark:text-slate-500">
+                        {images.length} image{images.length !== 1 ? "s" : ""}
+                        {convertedCount > 0 && (
+                          <span className="text-emerald-500 ml-1.5">
+                            · {convertedCount} converted
+                          </span>
+                        )}
+                      </span>
+                      <div className="flex items-center gap-3">
+                        {images.length > 1 && (
+                          <button
+                            onClick={() => { setBatchRenameOpen(!batchRenameOpen); handleBatchRenameReset() }}
+                            className={`text-[11px] font-medium transition-colors flex items-center gap-1 ${
+                              batchRenameOpen
+                                ? "text-emerald-600 dark:text-emerald-400"
+                                : "text-slate-400 hover:text-emerald-500 dark:hover:text-emerald-400"
+                            }`}
+                          >
+                            <TextCursorInput size={11} />
+                            Batch Rename
+                          </button>
+                        )}
+                        <button
+                          onClick={handleClearAll}
+                          className="text-[11px] text-slate-400 hover:text-red-500 dark:hover:text-red-400 transition-colors flex items-center gap-1"
+                        >
+                          <Trash2 size={11} />
+                          Clear all
+                        </button>
                       </div>
                     </div>
-                  ))}
+
+                    {/* Batch Rename Panel */}
+                    {batchRenameOpen && images.length > 1 && (
+                      <div className="mt-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden animate-in slide-in-from-top-2 duration-200">
+                        {/* Header */}
+                        <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-slate-800">
+                          <div className="flex items-center gap-2">
+                            <TextCursorInput size={14} className="text-emerald-500" />
+                            <span className="text-[13px] font-semibold text-slate-700 dark:text-slate-200">
+                              Batch Rename
+                            </span>
+                            <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                              {images.length} files
+                            </span>
+                          </div>
+                          <button
+                            onClick={() => setBatchRenameOpen(false)}
+                            className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors"
+                          >
+                            <X size={14} />
+                          </button>
+                        </div>
+
+                        <div className="p-4 space-y-4">
+                          {/* Pattern builder */}
+                          <div className="grid grid-cols-[1fr_auto_auto] gap-2 items-end">
+                            <div>
+                              <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5 block">
+                                Name
+                              </label>
+                              <input
+                                type="text"
+                                value={renamePrefix}
+                                onChange={(e) => setRenamePrefix(e.target.value)}
+                                placeholder="e.g. campus-tour"
+                                autoFocus
+                                className="w-full h-9 px-3 text-[13px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 placeholder:text-slate-300 dark:placeholder:text-slate-600 outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-400 transition-all"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5 block">
+                                Sep
+                              </label>
+                              <div className="flex h-9 rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden">
+                                {(["-", "_", " "] as const).map((sep) => (
+                                  <button
+                                    key={sep}
+                                    onClick={() => setRenameSeparator(sep)}
+                                    className={`w-9 h-full text-[13px] font-mono transition-colors ${
+                                      renameSeparator === sep
+                                        ? "bg-emerald-500 text-white"
+                                        : "bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700"
+                                    }`}
+                                  >
+                                    {sep === " " ? "␣" : sep}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                            <div>
+                              <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5 block">
+                                Start
+                              </label>
+                              <input
+                                type="number"
+                                min={0}
+                                value={renameStartNum}
+                                onChange={(e) => setRenameStartNum(Math.max(0, parseInt(e.target.value) || 0))}
+                                className="w-16 h-9 px-2 text-[13px] text-center font-mono rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-400 transition-all"
+                              />
+                            </div>
+                          </div>
+
+                          {/* Options row */}
+                          <div className="flex items-center gap-4">
+                            <label className="flex items-center gap-2 cursor-pointer select-none">
+                              <input
+                                type="checkbox"
+                                checked={renameZeroPad}
+                                onChange={(e) => setRenameZeroPad(e.target.checked)}
+                                className="w-3.5 h-3.5 rounded border-slate-300 dark:border-slate-600 text-emerald-500 focus:ring-emerald-500/30"
+                              />
+                              <span className="text-[12px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                                <Hash size={11} />
+                                Zero-pad numbers
+                              </span>
+                            </label>
+                          </div>
+
+                          {/* Live preview */}
+                          <div>
+                            <div className="flex items-center gap-1.5 mb-2">
+                              <Eye size={11} className="text-slate-400" />
+                              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                                Preview
+                              </span>
+                            </div>
+                            <div className="bg-slate-50 dark:bg-slate-800/50 rounded-lg border border-slate-100 dark:border-slate-700/50 max-h-[140px] overflow-y-auto">
+                              {images.map((img, i) => (
+                                <div
+                                  key={img.id}
+                                  className={`flex items-center gap-3 px-3 py-1.5 text-[12px] ${
+                                    i !== images.length - 1 ? "border-b border-slate-100 dark:border-slate-700/30" : ""
+                                  }`}
+                                >
+                                  <img src={img.src} alt="" className="w-6 h-6 rounded object-cover flex-shrink-0" />
+                                  <span className="text-slate-400 dark:text-slate-500 truncate flex-1 font-mono">
+                                    {img.fileName}
+                                  </span>
+                                  <ArrowRightLeft size={10} className="text-slate-300 dark:text-slate-600 flex-shrink-0" />
+                                  <span className={`truncate flex-1 font-mono font-medium text-right ${
+                                    renamePrefix.trim()
+                                      ? "text-emerald-600 dark:text-emerald-400"
+                                      : "text-slate-300 dark:text-slate-600"
+                                  }`}>
+                                    {batchRenamePreview[i]}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+
+                          {/* Actions */}
+                          <div className="flex items-center gap-2">
+                            <button
+                              onClick={handleBatchRenameApply}
+                              disabled={!renamePrefix.trim()}
+                              className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-[13px] font-medium bg-emerald-500 text-white hover:bg-emerald-600 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm"
+                            >
+                              <Check size={14} />
+                              Rename {images.length} Files
+                            </button>
+                            <button
+                              onClick={handleBatchRenameReset}
+                              className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-[12px] font-medium text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors"
+                            >
+                              <RotateCcw size={12} />
+                              Reset
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
                 </div>
               )}
+            </aside>
+          </div>
+        </>
+      ) : (
+        /* Start: one obvious way in */
+        <div className="flex-1 overflow-y-auto px-6 py-10 lg:py-14">
+          <div className="w-full max-w-[880px] mx-auto">
+            <h1 className="text-[30px] leading-[1.12] tracking-[-0.03em] font-semibold text-slate-900 dark:text-white">Get a photo ready for your site</h1>
+            <p className="text-[15px] text-slate-500 dark:text-slate-400 mt-2 mb-6">
+              {hasClientSizes ? "Add a photo, pick where it goes, and we size it exactly." : "Convert, crop, erase and remove backgrounds. Add a photo to start."}
+            </p>
+            <div className="rounded-[22px] bg-white dark:bg-slate-900 p-2 ring-1 ring-black/[0.07] dark:ring-white/[0.08] shadow-[0_1px_2px_rgba(12,14,19,.04),0_8px_24px_-12px_rgba(12,14,19,.12)]">
+              <div
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileInputRef.current?.click() } }}
+                onDragOver={(e) => { e.preventDefault(); setIsDragging(true) }}
+                onDragLeave={() => setIsDragging(false)}
+                onDrop={handleDrop}
+                onClick={() => fileInputRef.current?.click()}
+                className={`cursor-pointer rounded-2xl border-[1.5px] border-dashed px-6 pt-14 pb-12 text-center transition-all duration-200 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#C41230]/15 ${
+                  isDragging
+                    ? "border-[#C41230] bg-[#C41230]/[0.06]"
+                    : "border-black/20 dark:border-white/20 hover:border-[#C41230] bg-[radial-gradient(60%_80%_at_50%_0%,rgba(196,18,48,.05),transparent_70%)]"
+                }`}
+              >
+                <div className="w-[52px] h-[52px] rounded-[15px] bg-slate-900 dark:bg-white text-white dark:text-slate-900 grid place-items-center mx-auto mb-4 shadow-[0_12px_24px_-10px_rgba(12,14,19,.5)]">
+                  <Upload size={22} strokeWidth={1.8} />
+                </div>
+                <h2 className="text-[18px] tracking-[-0.02em] font-semibold text-slate-900 dark:text-white">Drop photos here</h2>
+                <p className="text-[13.5px] text-slate-500 dark:text-slate-400 mt-1 mb-5">JPEG, PNG, WebP, HEIC or GIF. Add several at once.</p>
+                <span className="inline-flex items-center h-9 px-4 rounded-[10px] bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[13px] font-semibold">Choose from your computer</span>
+              </div>
+            </div>
+            {(toolkit.libraryHref || !isPortal) && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+                {toolkit.libraryHref && (
+                  <Link to={toolkit.libraryHref} className="flex items-center gap-3.5 px-4 py-3.5 rounded-2xl bg-white dark:bg-slate-900 ring-1 ring-black/[0.07] dark:ring-white/[0.08] hover:ring-black/15 hover:shadow-md hover:-translate-y-px transition-all">
+                    <span className="w-10 h-10 rounded-[10px] bg-slate-100 dark:bg-slate-800 grid place-items-center text-slate-700 dark:text-slate-200 flex-shrink-0"><Layers size={18} /></span>
+                    <span className="min-w-0">
+                      <span className="block text-[13.5px] font-semibold text-slate-900 dark:text-white">Pick from {libraryName}</span>
+                      <span className="block text-[12.5px] text-slate-500 dark:text-slate-400">Open a saved photo and change it</span>
+                    </span>
+                    <ChevronDown size={16} className="ml-auto -rotate-90 text-slate-400 flex-shrink-0" />
+                  </Link>
+                )}
+                {!isPortal && (
+                  <button type="button" onClick={() => setCaptureModalOpen(true)} className="flex items-center gap-3.5 px-4 py-3.5 rounded-2xl bg-white dark:bg-slate-900 ring-1 ring-black/[0.07] dark:ring-white/[0.08] hover:ring-black/15 hover:shadow-md hover:-translate-y-px transition-all text-left">
+                    <span className="w-10 h-10 rounded-[10px] bg-slate-100 dark:bg-slate-800 grid place-items-center text-slate-700 dark:text-slate-200 flex-shrink-0"><Globe size={18} /></span>
+                    <span className="min-w-0">
+                      <span className="block text-[13.5px] font-semibold text-slate-900 dark:text-white">Capture from URL</span>
+                      <span className="block text-[12.5px] text-slate-500 dark:text-slate-400">Pull images from a web page</span>
+                    </span>
+                    <ChevronDown size={16} className="ml-auto -rotate-90 text-slate-400 flex-shrink-0" />
+                  </button>
+                )}
+              </div>
+            )}
+            {hasClientSizes && (
+              <div className="mt-8">
+                <p className="text-[10.5px] font-semibold tracking-[0.08em] uppercase text-slate-400 dark:text-slate-500 mb-3">Your sizes</p>
+                <div className="flex flex-wrap gap-2">
+                  {presetGroups[0]!.presets.map((p) => (
+                    <span key={p.label} className="flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-[11px] bg-white/70 dark:bg-slate-900 ring-1 ring-black/[0.07] dark:ring-white/[0.08] text-[12.5px] font-medium text-slate-800 dark:text-slate-200">
+                      <SizeGlyph w={p.width} h={p.height} box={20} />
+                      {p.label}
+                      <span className="text-slate-500 dark:text-slate-400 font-normal tabular-nums">{p.width}×{p.height}</span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
-      </main>
+      )}
+
 
       {/* Capture-from-URL modal (sitemap-driven) */}
       {!isPortal && (
@@ -3440,6 +3503,12 @@ export function ImageConverter() {
 
       {/* Shimmer animation keyframes */}
       <style>{`
+        .tk-sec { padding: 16px 18px; border-bottom: 1px solid rgba(12,14,19,.08); }
+        .dark .tk-sec { border-color: rgba(255,255,255,.08); }
+        .tk-panel .uppercase.tracking-wider { text-transform: none; letter-spacing: -0.01em; font-size: 13px; font-weight: 600; color: #0c0e13; }
+        .dark .tk-panel .uppercase.tracking-wider { color: #fff; }
+        .tk-stage { background: radial-gradient(120% 90% at 50% 0%, #1b1c23 0%, #0f1014 60%); }
+        .tk-stage::before { content: ""; position: absolute; inset: 0; pointer-events: none; background-image: radial-gradient(rgba(255,255,255,.045) 1px, transparent 1px); background-size: 22px 22px; }
         @keyframes shimmer-sweep {
           0% { transform: translateX(-100%) translateZ(0); }
           100% { transform: translateX(400%) translateZ(0); }
@@ -3456,5 +3525,18 @@ export function ImageConverter() {
         }
       `}</style>
     </div>
+  )
+}
+
+/** A small outline in the size's own proportions, so a shape reads before the numbers do. */
+function SizeGlyph({ w, h, box = 30, active = false }: { w: number; h: number; box?: number; active?: boolean }) {
+  const s = Math.min(box / Math.max(1, w), box / Math.max(1, h))
+  return (
+    <span className="grid place-items-center flex-shrink-0" style={{ width: box + 4, height: box + 4 }}>
+      <span
+        className={`block rounded-[3px] ${active ? "bg-[#C41230]/10 ring-[1.5px] ring-inset ring-[#C41230]" : "bg-black/[0.06] dark:bg-white/10 ring-[1.5px] ring-inset ring-black/35 dark:ring-white/40"}`}
+        style={{ width: Math.max(6, w * s), height: Math.max(6, h * s) }}
+      />
+    </span>
   )
 }

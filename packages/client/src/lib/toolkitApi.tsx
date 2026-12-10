@@ -29,6 +29,8 @@ export interface ToolkitApi {
   sessionKey?: string
   /** Shown under the app header (which client's workspace this is). */
   workspaceBar?: ReactNode
+  /** Where the saved photos live, for "Pick from ..." on the start screen. */
+  libraryHref?: string
 }
 
 const internalApi: ToolkitApi = {

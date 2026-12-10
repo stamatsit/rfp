@@ -66,6 +66,7 @@ export function PortalShell() {
     headers: async (init) => ({ ...(init ?? {}), ...PORTAL_HEADERS }),
     library,
     libraryName: "My Photos",
+    libraryHref: "/portal/photos",
     clientPresets,
   }), [library, clientPresets])
 
@@ -79,20 +80,20 @@ export function PortalShell() {
   if (!isAuthenticated && isStaff) return <StaffRedirect />
   if (!isAuthenticated) return <Navigate to="/portal/login" replace state={{ from: location.pathname }} />
 
-  const tab = "px-3 py-2 rounded-lg text-[13px] font-medium transition-colors"
+  const tab = "px-3 py-2 rounded-lg text-[13px] font-medium whitespace-nowrap transition-colors"
   const active = "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
   const idle = "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
 
   return (
     <ToolkitApiProvider value={api}>
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
+      <div className="min-h-screen bg-[#f3f2ef] dark:bg-slate-950">
         <header className="sticky top-0 z-40 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-black/[0.06] dark:border-white/[0.08]">
-          <div className="max-w-5xl mx-auto px-6 h-14 flex items-center gap-4">
+          <div className="px-4 sm:px-5 h-14 flex items-center gap-2 sm:gap-4">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-lg bg-[#C41230] flex items-center justify-center">
+              <div className="w-8 h-8 shrink-0 rounded-lg bg-[#C41230] flex items-center justify-center">
                 <ImageDown size={16} className="text-white" strokeWidth={2.25} />
               </div>
-              <div className="leading-tight min-w-0">
+              <div className="hidden sm:block leading-tight min-w-0">
                 <p className="text-[13px] font-semibold text-slate-900 dark:text-white">Stamats Image Toolkit</p>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{client?.name}</p>
               </div>
@@ -110,7 +111,7 @@ export function PortalShell() {
               <button
                 type="button"
                 onClick={async () => { await logout(); navigate("/portal/login", { replace: true }) }}
-                className="flex items-center gap-1.5 text-[12px] font-medium text-slate-600 hover:text-[#C41230] dark:text-slate-300"
+                className="flex items-center gap-1.5 text-[12px] font-medium whitespace-nowrap text-slate-600 hover:text-[#C41230] dark:text-slate-300"
               >
                 <LogOut size={14} /> Sign out
               </button>
