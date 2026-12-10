@@ -35,7 +35,7 @@ const primary = "w-full h-10 rounded-lg bg-[#C41230] hover:bg-[#a30f28] text-whi
 const link = "text-[#C41230] hover:underline"
 
 export function PortalLogin() {
-  const { isAuthenticated, isLoading, login } = usePortalAuth()
+  const { isAuthenticated, isLoading, isStaff, login } = usePortalAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const [email, setEmail] = useState("")
@@ -46,6 +46,8 @@ export function PortalLogin() {
   const dest = from && from.startsWith("/portal") ? from : "/portal"
 
   if (!isLoading && isAuthenticated) return <Navigate to={dest} replace />
+  // Stamats staff signed into the main app skip the client sign-in.
+  if (!isLoading && !isAuthenticated && isStaff) return <Navigate to="/portal-admin" replace />
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -68,10 +70,12 @@ export function PortalLogin() {
 }
 
 export function PortalSignup() {
+  const { isLoading, isAuthenticated, isStaff } = usePortalAuth()
   const [email, setEmail] = useState("")
   const [msg, setMsg] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  if (!isLoading && !isAuthenticated && isStaff) return <Navigate to="/portal-admin" replace />
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     setBusy(true); setError(null); setMsg(null)

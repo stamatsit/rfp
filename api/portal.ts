@@ -709,10 +709,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // ════════════════════════════════════════════════════════
     if (path === "/auth/me" && method === "GET") {
       const s = await portalSession(req)
-      if (!s) return json(res, 200, { authenticated: false })
+      // Signed into the main app as Stamats staff: the client sends them to the
+      // client list instead of the client sign-in page.
+      const staff = async () => !!(await staffSession(req))
+      if (!s) return json(res, 200, { authenticated: false, staff: await staff() })
       const [u] = await sql`select pu.id, pu.email, pu.name, pu.status, c.id as client_id, c.name as client_name
         from portal_users pu join clients c on c.id = pu.client_id where pu.id = ${s.userId} and pu.client_id = ${s.clientId}`
-      if (!u || u.status !== "active") { setPortalCookie(res, null); return json(res, 200, { authenticated: false }) }
+      if (!u || u.status !== "active") { setPortalCookie(res, null); return json(res, 200, { authenticated: false, staff: await staff() }) }
       return json(res, 200, { authenticated: true, user: { id: u.id, email: u.email, name: u.name }, client: { id: u.client_id, name: u.client_name } })
     }
 

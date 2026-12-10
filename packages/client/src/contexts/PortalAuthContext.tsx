@@ -13,6 +13,8 @@ interface PortalAuthState {
   isAuthenticated: boolean
   user: PortalUser | null
   client: PortalClient | null
+  /** Signed into the main app as Stamats staff (and not as a portal user). */
+  isStaff: boolean
   refresh: () => Promise<void>
   login: (email: string, password: string) => Promise<void>
   logout: () => Promise<void>
@@ -37,14 +39,16 @@ export function PortalAuthProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true)
   const [user, setUser] = useState<PortalUser | null>(null)
   const [client, setClient] = useState<PortalClient | null>(null)
+  const [isStaff, setIsStaff] = useState(false)
 
   const refresh = useCallback(async () => {
     try {
-      const data = await portalJson<{ authenticated: boolean; user?: PortalUser; client?: PortalClient }>("/auth/me")
+      const data = await portalJson<{ authenticated: boolean; staff?: boolean; user?: PortalUser; client?: PortalClient }>("/auth/me")
       setUser(data.authenticated && data.user ? data.user : null)
       setClient(data.authenticated && data.client ? data.client : null)
+      setIsStaff(!data.authenticated && data.staff === true)
     } catch {
-      setUser(null); setClient(null)
+      setUser(null); setClient(null); setIsStaff(false)
     } finally {
       setIsLoading(false)
     }
@@ -63,7 +67,7 @@ export function PortalAuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   return (
-    <Ctx.Provider value={{ isLoading, isAuthenticated: !!user, user, client, refresh, login, logout }}>
+    <Ctx.Provider value={{ isLoading, isAuthenticated: !!user, user, client, isStaff, refresh, login, logout }}>
       {children}
     </Ctx.Provider>
   )

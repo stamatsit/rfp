@@ -35,7 +35,7 @@ export function PortalToolkit() {
 }
 
 export function PortalShell() {
-  const { isLoading, isAuthenticated, user, client, logout } = usePortalAuth()
+  const { isLoading, isAuthenticated, isStaff, user, client, logout } = usePortalAuth()
   const navigate = useNavigate()
   const location = useLocation()
 
@@ -75,6 +75,7 @@ export function PortalShell() {
       </div>
     )
   }
+  if (!isAuthenticated && isStaff) return <Navigate to="/portal-admin" replace />
   if (!isAuthenticated) return <Navigate to="/portal/login" replace state={{ from: location.pathname }} />
 
   const tab = "px-3 py-2 rounded-lg text-[13px] font-medium transition-colors"
