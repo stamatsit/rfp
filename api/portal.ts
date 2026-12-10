@@ -509,7 +509,7 @@ async function libraryRoutes(sql: ReturnType<typeof postgres>, req: VercelReques
         }
         const [r] = await tx`insert into portal_images (client_id, user_id, storage_key, filename, mime_type, size_bytes, width, height, role, source_id, edits, block_label, staff_email)
           values (${clientId}, ${ctx.userId}, ${input.key}, ${input.filename}, ${mime}, ${size}, ${input.width}, ${input.height}, ${input.role}, ${input.sourceId},
-            ${input.edits ? JSON.stringify(input.edits) : null}::jsonb, ${input.blockLabel}, ${ctx.staffEmail})
+            ${input.edits ? JSON.stringify(input.edits) : null}::text::jsonb, ${input.blockLabel}, ${ctx.staffEmail})
           returning id, created_at`
         return r
       })

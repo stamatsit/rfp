@@ -125,4 +125,13 @@ describe("groupLibrary", () => {
     expect(plain!.savedBy).toBe("Kelly")
     expect(plain!.updatedAt).toBe("2026-12-10T00:00:00Z")
   })
+
+  it("reads an edit recipe stored as a JSON string by the first build", () => {
+    const rows = [
+      row({}),
+      row({ id: "e1", storage_key: "k", role: "export", source_id: ORIG, edits: '{"v":1,"outputWidth":800}' as unknown as Record<string, unknown> }),
+    ]
+    const [photo] = groupLibrary(rows, null, url)
+    expect(photo!.edited!.edits).toEqual({ v: 1, outputWidth: 800 })
+  })
 })

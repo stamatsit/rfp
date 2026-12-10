@@ -149,6 +149,15 @@ function fileOf(r: StoredRow, url: (key: string) => string | null): LibraryFile 
 }
 
 /** Originals in the order given, each with its current export and working file. */
+/** Rows saved before the jsonb fix hold the recipe as a JSON string; read both shapes. */
+export function editsObject(v: unknown): Record<string, unknown> | null {
+  let e = v
+  if (typeof e === "string") {
+    try { e = JSON.parse(e) } catch { return null }
+  }
+  return e && typeof e === "object" && !Array.isArray(e) ? (e as Record<string, unknown>) : null
+}
+
 export function groupLibrary(rows: StoredRow[], viewerUserId: string | null, url: (key: string) => string | null): LibraryPhoto[] {
   const derived = new Map<string, { export?: StoredRow; working?: StoredRow }>()
   for (const r of rows) {
@@ -166,7 +175,7 @@ export function groupLibrary(rows: StoredRow[], viewerUserId: string | null, url
         mine: !!viewerUserId && r.user_id === viewerUserId,
         savedBy: whoSaved(d.export ?? r),
         updatedAt: (d.export ?? r).created_at,
-        edited: d.export ? { ...fileOf(d.export, url), edits: d.export.edits, blockLabel: d.export.block_label } : null,
+        edited: d.export ? { ...fileOf(d.export, url), edits: editsObject(d.export.edits), blockLabel: d.export.block_label } : null,
         working: d.working ? fileOf(d.working, url) : null,
       }
     })

@@ -105,7 +105,7 @@ const PRESET_GROUPS: PresetGroup[] = [
   {
     label: "Common Ratios",
     presets: [
-      { label: "Square — 1:1", width: 1080, height: 1080 },
+      { label: "Square 1:1", width: 1080, height: 1080 },
       { label: "5:4", width: 1500, height: 1200 },
       { label: "4:3", width: 1600, height: 1200 },
       { label: "3:2", width: 1500, height: 1000 },
@@ -668,7 +668,7 @@ export function ImageConverter() {
           .catch((err) => {
             console.error(`Failed to import ${file.name}:`, err)
             window.alert(
-              `Could not import "${file.name}". HEIC conversion failed — try exporting it as JPEG first.`
+              `Could not import "${file.name}". HEIC conversion failed, try exporting it as JPEG first.`
             )
           })
       })
@@ -1715,12 +1715,12 @@ export function ImageConverter() {
         setEraserStatus(eraserModelReady ? "AI erase done" : "Erase done")
         setTimeout(() => setEraserStatus(""), 1200)
       } else {
-        setEraserStatus("Failed — try again")
+        setEraserStatus("Failed, try again")
         eraserUndoRef.current.pop()
         setTimeout(() => setEraserStatus(""), 2000)
       }
     } catch {
-      setEraserStatus("Error — try again")
+      setEraserStatus("Error, try again")
       eraserUndoRef.current.pop()
       setTimeout(() => setEraserStatus(""), 3000)
     } finally {
@@ -1842,7 +1842,7 @@ export function ImageConverter() {
     } catch (err) {
       console.error("Alt text generation failed:", err)
       updateImage(imageId, { altTextGenerating: false })
-      window.alert("Alt text generation failed. Please try again — if it keeps failing, refresh the page.")
+      window.alert("Alt text generation failed. Please try again. If it keeps failing, refresh the page.")
     }
   }, [images, updateImage, toolkit])
 
@@ -2393,7 +2393,7 @@ export function ImageConverter() {
                         {images.length} image{images.length !== 1 ? "s" : ""}
                         {convertedCount > 0 && (
                           <span className="text-emerald-500 ml-1.5">
-                            — {convertedCount} converted
+                            · {convertedCount} converted
                           </span>
                         )}
                       </span>
@@ -2693,7 +2693,7 @@ export function ImageConverter() {
                             </p>
                           )}
                           <p className="text-[11px] text-slate-400 dark:text-slate-500 text-center">
-                            Runs locally — no upload, no API cost
+                            Runs locally, no upload, no API cost
                           </p>
                         </div>
                       )}
@@ -2742,7 +2742,7 @@ export function ImageConverter() {
                               <SelectLabel>Upscale</SelectLabel>
                               {ENHANCE_OPS.filter((o) => o.category === "upscale").map((o) => (
                                 <SelectItem key={o.id} value={o.id}>
-                                  {o.label} — {o.desc}
+                                  {o.label}: {o.desc}
                                 </SelectItem>
                               ))}
                             </SelectGroup>
@@ -2750,7 +2750,7 @@ export function ImageConverter() {
                               <SelectLabel>Quality Fix</SelectLabel>
                               {ENHANCE_OPS.filter((o) => o.category === "enhance" && !(isPortal && PORTAL_HIDDEN_ENHANCE.has(o.id))).map((o) => (
                                 <SelectItem key={o.id} value={o.id}>
-                                  {o.label} — {o.desc}
+                                  {o.label}: {o.desc}
                                 </SelectItem>
                               ))}
                             </SelectGroup>
@@ -2896,7 +2896,7 @@ export function ImageConverter() {
                       <div className="flex items-center gap-2 px-4 py-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50">
                         <Check size={14} className="text-emerald-500" />
                         <span className="text-[12px] font-medium text-emerald-700 dark:text-emerald-300">
-                          Crop applied — {selected.outputWidth}×{selected.outputHeight}
+                          Crop applied: {selected.outputWidth}×{selected.outputHeight}
                         </span>
                         <button
                           onClick={handleUndoCrop}
@@ -2926,7 +2926,7 @@ export function ImageConverter() {
                                   return (
                                     <SelectItem key={key} value={key}>
                                       {group.label !== "Common Ratios"
-                                        ? `${p.label} — ${p.width}×${p.height}`
+                                        ? `${p.label} · ${p.width}×${p.height}`
                                         : p.label}
                                     </SelectItem>
                                   )
@@ -3279,7 +3279,7 @@ export function ImageConverter() {
                                     const key = buildPresetKey(group.label, p.label)
                                     return (
                                       <SelectItem key={key} value={key}>
-                                        {p.label} — {p.width}×{p.height}
+                                        {p.label} · {p.width}×{p.height}
                                       </SelectItem>
                                     )
                                   })}
@@ -3392,9 +3392,9 @@ export function ImageConverter() {
                   {[
                     { icon: <Zap size={16} />, color: "text-amber-500", title: "Convert", desc: "PNG, JPEG, WebP output with quality control" },
                     { icon: <Crop size={16} />, color: "text-violet-500", title: "Crop & Resize", desc: "Visual cropper + social media presets" },
-                    { icon: <Wand2 size={16} />, color: "text-blue-500", title: "AI Enhance", desc: "Upscale, denoise, deblur & retouch — all local" },
-                    { icon: <Eraser size={16} />, color: "text-pink-500", title: "Magic Eraser", desc: "AI-powered object removal — paint to erase" },
-                    { icon: <Sparkles size={16} />, color: "text-purple-500", title: "Remove Background", desc: "One-click, runs locally — no API cost" },
+                    { icon: <Wand2 size={16} />, color: "text-blue-500", title: "AI Enhance", desc: "Upscale, denoise, deblur and retouch" },
+                    { icon: <Eraser size={16} />, color: "text-pink-500", title: "Magic Eraser", desc: "AI-powered object removal, paint to erase" },
+                    { icon: <Sparkles size={16} />, color: "text-purple-500", title: "Remove Background", desc: "One-click, runs locally, no API cost" },
                     { icon: <Square size={16} />, color: "text-teal-500", title: "Border & Shadow", desc: "White border and drop shadow, previewed live" },
                     { icon: <Layers size={16} />, color: "text-emerald-500", title: "Batch Export", desc: "Convert all images at once as ZIP" },
                     { icon: <TextCursorInput size={16} />, color: "text-sky-500", title: "Batch Rename", desc: "Pattern-based naming with live preview" },
