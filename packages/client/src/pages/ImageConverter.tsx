@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef, useEffect } from "react"
+import { useState, useCallback, useRef, useEffect, useMemo } from "react"
 import Cropper from "react-easy-crop"
 import type { Area } from "react-easy-crop"
 import { saveAs } from "file-saver"
@@ -48,7 +48,9 @@ import {
 import { AppHeader } from "@/components/AppHeader"
 import { uniqueFileName } from "@/lib/captureFileName"
 import { SitemapCaptureModal } from "@/components/SitemapCaptureModal"
-import { useToolkitApi, takeToolkitFiles, TOOLKIT_QUEUE_EVENT } from "@/lib/toolkitApi"
+import { useToolkitApi, takeToolkitFiles, TOOLKIT_QUEUE_EVENT, type ToolkitHandoff } from "@/lib/toolkitApi"
+import { LIBRARY_MIME, tidyName, type SavedEdits } from "@/lib/portalLibrary"
+import { toast } from "@/hooks/useToast"
 import { BorderShadowCard } from "@/components/image-toolkit/BorderShadowCard"
 import {
   BACKDROP_COLORS,
@@ -183,6 +185,39 @@ function createImage(url: string): Promise<HTMLImageElement> {
   })
 }
 
+/** Decode a data URL without fetch (CSP blocks fetch of data: in some browsers). */
+function dataUrlToBlob(dataUrl: string): Blob {
+  const [header, base64 = ""] = dataUrl.split(",")
+  const mime = header?.match(/:(.*?);/)?.[1] ?? "image/png"
+  const binary = atob(base64)
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+  return new Blob([bytes], { type: mime })
+}
+
+/** A blob the library accepts: kept as is when it can be, otherwise redrawn as PNG. */
+async function libraryBlob(dataUrl: string): Promise<{ blob: Blob; width: number; height: number }> {
+  const image = await createImage(dataUrl)
+  const raw = dataUrlToBlob(dataUrl)
+  if (LIBRARY_MIME.has(raw.type)) return { blob: raw, width: image.naturalWidth, height: image.naturalHeight }
+  const canvas = document.createElement("canvas")
+  canvas.width = image.naturalWidth
+  canvas.height = image.naturalHeight
+  canvas.getContext("2d")!.drawImage(image, 0, 0)
+  const blob = await new Promise<Blob>((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("toBlob failed"))), "image/png"))
+  return { blob, width: image.naturalWidth, height: image.naturalHeight }
+}
+
+function readAsDataURL(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result as string)
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(blob)
+  })
+}
+
 async function cropToDataURL(
   imageSrc: string,
   pixelCrop: Area,
@@ -287,9 +322,9 @@ const STORAGE_KEY = "image-converter-session"
 
 const sessionStore = localforage.createInstance({ name: "image-toolkit", storeName: "session" })
 
-async function loadSessionAsync(): Promise<{ images: ImageItem[]; selectedId: number | null; quality: number } | null> {
+async function loadSessionAsync(key: string = STORAGE_KEY): Promise<{ images: ImageItem[]; selectedId: number | null; quality: number } | null> {
   try {
-    const data = await sessionStore.getItem<{ images: ImageItem[]; selectedId: number | null; quality: number }>(STORAGE_KEY)
+    const data = await sessionStore.getItem<{ images: ImageItem[]; selectedId: number | null; quality: number }>(key)
     if (!data || !Array.isArray(data.images) || data.images.length === 0) return null
     // Restore nextId to avoid collisions
     const maxId = Math.max(...data.images.map((img: ImageItem) => img.id))
@@ -313,17 +348,17 @@ async function loadSessionAsync(): Promise<{ images: ImageItem[]; selectedId: nu
 
 let _saveTimer: ReturnType<typeof setTimeout> | null = null
 
-function saveSession(images: ImageItem[], selectedId: number | null, quality: number) {
+function saveSession(images: ImageItem[], selectedId: number | null, quality: number, key: string = STORAGE_KEY) {
   // Debounce writes — IndexedDB is async so we batch rapid state changes
   if (_saveTimer) clearTimeout(_saveTimer)
   _saveTimer = setTimeout(() => {
     if (images.length === 0) {
-      sessionStore.removeItem(STORAGE_KEY).catch(() => {})
+      sessionStore.removeItem(key).catch(() => {})
       return
     }
     // Strip undo snapshots — they can be huge and aren't critical to restore
     const slim = images.map(({ preBgSrc, preEnhanceSrc, ...rest }) => rest)
-    sessionStore.setItem(STORAGE_KEY, { images: slim, selectedId, quality }).catch(() => {})
+    sessionStore.setItem(key, { images: slim, selectedId, quality }).catch(() => {})
   }, 500)
 }
 
@@ -373,6 +408,10 @@ interface ImageItem {
   fixedSize: boolean
   /** Snapshot of `fixedSize` before enhancement, for undo */
   preEnhanceFixedSize?: boolean
+  /** The original photo's id once saved to a client library; re-saves update it. */
+  libraryId?: string | null
+  /** Client preset (website block) the current crop was made for. */
+  blockLabel?: string | null
 }
 
 type Mode = "convert" | "crop" | "erase"
@@ -382,7 +421,10 @@ type Mode = "convert" | "crop" | "erase"
 // ---------------------------------------------------------------------------
 
 /** Feature cards the client portal does not advertise. */
-const PORTAL_HIDDEN_FEATURES = new Set(["AI Enhance"])
+const PORTAL_HIDDEN_FEATURES = new Set<string>()
+
+/** Enhance options clients don't get: low-light hung on production (2026-11-17). */
+const PORTAL_HIDDEN_ENHANCE = new Set(["low-light"])
 
 export function ImageConverter() {
   const [images, setImages] = useState<ImageItem[]>([])
@@ -415,6 +457,19 @@ export function ImageConverter() {
   // and "Save to My Photos" persists to the client library.
   const toolkit = useToolkitApi()
   const isPortal = toolkit.mode === "portal"
+  // Unsaved work lives in this browser. A Stamats client workspace keeps its
+  // own, so one client's images never show up (or get saved) in another's.
+  const sessionKey = toolkit.sessionKey ? `${STORAGE_KEY}:${toolkit.sessionKey}` : STORAGE_KEY
+  // A client library to save into (client portal, or Stamats in a client workspace).
+  const library = toolkit.library
+  const libraryName = toolkit.libraryName ?? "My Photos"
+  const naming = toolkit.clientPresets?.naming ?? null
+  // A client with its own sizes sees only those; everyone else keeps the generic list.
+  const presetGroups = useMemo<PresetGroup[]>(() => {
+    const own = toolkit.clientPresets?.presets ?? []
+    if (!own.length) return PRESET_GROUPS
+    return [{ label: "Your sizes", presets: own.map((p) => ({ label: p.label, width: p.width, height: p.height })) }]
+  }, [toolkit.clientPresets])
   const [savingToLibrary, setSavingToLibrary] = useState(false)
 
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -424,7 +479,7 @@ export function ImageConverter() {
 
   // Restore session from IndexedDB on mount
   useEffect(() => {
-    loadSessionAsync().then((data) => {
+    loadSessionAsync(sessionKey).then((data) => {
       if (data) {
         setImages(data.images)
         setSelectedId(data.selectedId)
@@ -437,7 +492,7 @@ export function ImageConverter() {
   // Auto-save session to IndexedDB (only after initial load to avoid clobbering)
   useEffect(() => {
     if (!sessionLoaded) return
-    saveSession(images, selectedId, quality)
+    saveSession(images, selectedId, quality, sessionKey)
   }, [images, selectedId, quality, sessionLoaded])
 
   // ---- Helpers to update a single image ----
@@ -629,19 +684,74 @@ export function ImageConverter() {
     setPresetKey("")
   }
 
+  /** A photo reopened from the library: original kept underneath, last edits restored on top. */
+  const libraryItemFrom = useCallback(async (h: ToolkitHandoff): Promise<ImageItem> => {
+    const lib = h.library!
+    const originalSrc = await readAsDataURL(h.file)
+    const workingSrc = lib.working ? await readAsDataURL(lib.working) : null
+    const src = workingSrc ?? originalSrc
+    const shown = await createImage(src)
+    const e = lib.edits ?? null
+    return {
+      id: nextId++,
+      fileName: e?.fileName ?? h.file.name,
+      originalFormat: getFileExtension(h.file.name),
+      originalSize: h.file.size,
+      originalSrc,
+      src,
+      naturalWidth: shown.naturalWidth,
+      naturalHeight: shown.naturalHeight,
+      outputWidth: e?.outputWidth ?? shown.naturalWidth,
+      outputHeight: e?.outputHeight ?? shown.naturalHeight,
+      cropApplied: !!(e?.cropApplied && workingSrc),
+      converted: false,
+      bgRemoved: false,
+      preBgSrc: null,
+      enhanced: false,
+      preEnhanceSrc: null,
+      altText: e?.altText ?? "",
+      frame: e ? normalizeFrame(e.frame as FrameSettings) : loadLastFrame(),
+      fixedSize: e?.fixedSize ?? false,
+      libraryId: lib.photoId,
+      blockLabel: e?.blockLabel ?? null,
+    }
+  }, [])
+
   // Files handed in by the portal shell ("Open in toolkit"). Drain the queue
   // only after the saved session has restored, or its async setImages would
   // replace them; keep listening in case more arrive while mounted.
   useEffect(() => {
     if (!sessionLoaded) return
     const drain = () => {
-      const files = takeToolkitFiles()
-      if (files.length) addFiles(files)
+      const handed = takeToolkitFiles()
+      const plain = handed.filter((h) => !h.library).map((h) => h.file)
+      if (plain.length) addFiles(plain)
+      const saved = handed.filter((h) => h.library)
+      if (!saved.length) return
+      void Promise.all(saved.map((h) => libraryItemFrom(h).catch((err) => {
+        console.error(`Could not reopen ${h.file.name}:`, err)
+        return null
+      }))).then((list) => {
+        const ok = list.filter((i): i is ImageItem => i !== null)
+        if (ok.length < saved.length) window.alert("Some photos could not be opened. Try again from the library.")
+        if (!ok.length) return
+        // Reopening a photo that is already open replaces it rather than duplicating it.
+        const reopened = new Set(ok.map((i) => i.libraryId))
+        setImages((prev) => [...prev.filter((p) => !p.libraryId || !reopened.has(p.libraryId)), ...ok])
+        setSelectedId(ok[0]!.id)
+        setMode("convert")
+        resetCropState()
+        const first = saved[0]!.library?.edits
+        if (first) {
+          setOutputFormat(first.format)
+          setQuality(first.quality)
+        }
+      })
     }
     drain()
     window.addEventListener(TOOLKIT_QUEUE_EVENT, drain)
     return () => window.removeEventListener(TOOLKIT_QUEUE_EVENT, drain)
-  }, [sessionLoaded, addFiles])
+  }, [sessionLoaded, addFiles, libraryItemFrom])
 
   const handleDrop = useCallback(
     (e: React.DragEvent) => {
@@ -683,6 +793,14 @@ export function ImageConverter() {
     }
   }
 
+  /** The preset (and so the website block) a preset key points at, if any. */
+  const presetFor = (key: string) => {
+    for (const group of presetGroups) {
+      for (const p of group.presets) if (buildPresetKey(group.label, p.label) === key) return p
+    }
+    return null
+  }
+
   // ---- Crop callbacks ----
 
   const onCropComplete = useCallback((_: Area, pixels: Area) => {
@@ -704,6 +822,7 @@ export function ImageConverter() {
         cropApplied: true,
         naturalWidth: selected.outputWidth,
         naturalHeight: selected.outputHeight,
+        blockLabel: presetKey ? presetFor(presetKey)?.label ?? null : null,
       })
       setMode("convert")
       resetCropState()
@@ -727,12 +846,13 @@ export function ImageConverter() {
         outputHeight: img.naturalHeight,
         converted: false,
         fixedSize: false,
+        blockLabel: null,
       })
       setMode("crop")
       resetCropState()
       // Re-apply preset aspect if one was set
       if (presetKey) {
-        for (const group of PRESET_GROUPS) {
+        for (const group of presetGroups) {
           for (const p of group.presets) {
             if (buildPresetKey(group.label, p.label) === presetKey) {
               updateImage(selected.id, {
@@ -769,7 +889,7 @@ export function ImageConverter() {
       })
       return
     }
-    for (const group of PRESET_GROUPS) {
+    for (const group of presetGroups) {
       for (const p of group.presets) {
         if (buildPresetKey(group.label, p.label) === key) {
           updateImage(selected.id, {
@@ -810,6 +930,7 @@ export function ImageConverter() {
     if (!selected) return
     const w = parseInt(val) || 0
     setPresetKey("")
+    if (selected.blockLabel) updateImage(selected.id, { blockLabel: null })
     if (mode === "convert") {
       const h = w > 0 && selected.naturalWidth > 0
         ? Math.round(w * (selected.naturalHeight / selected.naturalWidth))
@@ -825,6 +946,7 @@ export function ImageConverter() {
     if (!selected) return
     const h = parseInt(val) || 0
     setPresetKey("")
+    if (selected.blockLabel) updateImage(selected.id, { blockLabel: null })
     if (mode === "convert") {
       const w = h > 0 && selected.naturalHeight > 0
         ? Math.round(h * (selected.naturalWidth / selected.naturalHeight))
@@ -910,44 +1032,120 @@ export function ImageConverter() {
     }
   }
 
-  // ---- Save to My Photos (portal only) ----
+  // ---- Save to the client library (portal, or Stamats in a client workspace) ----
+
+  /**
+   * Non-destructive save. The untouched original is stored once and never
+   * rewritten. Each save then stores the finished file plus the settings that
+   * made it, and the edited pixels when they differ from the original, so the
+   * photo reopens exactly as it was and can always go back to the original.
+   */
+  const saveItemToLibrary = async (img: ImageItem): Promise<{ libraryId: string; size: number }> => {
+    if (!library) throw new Error("Saving isn't available here")
+    let libraryId = img.libraryId ?? null
+    if (!libraryId) {
+      const orig = await libraryBlob(img.originalSrc)
+      libraryId = await library.saveFile(orig.blob, img.fileName, { role: "original", width: orig.width, height: orig.height })
+      // Remember it straight away, so a failure below never stores the original twice.
+      updateImage(img.id, { libraryId })
+    }
+    const hasWorking = img.src !== img.originalSrc
+    if (hasWorking) {
+      const work = await libraryBlob(img.src)
+      await library.saveFile(work.blob, `${stripExtension(img.fileName)}-working.${work.blob.type === "image/jpeg" ? "jpg" : work.blob.type.split("/")[1]}`, {
+        role: "working", sourceId: libraryId, width: work.width, height: work.height,
+      })
+    }
+    const blob = await exportItem(img, outputFormat, quality)
+    const name = exportName(img, blob)
+    const edits: SavedEdits = {
+      v: 1,
+      fileName: img.fileName,
+      outputWidth: img.outputWidth,
+      outputHeight: img.outputHeight,
+      format: outputFormat,
+      quality,
+      fixedSize: img.fixedSize,
+      cropApplied: img.cropApplied,
+      hasWorking,
+      altText: img.altText,
+      blockLabel: img.blockLabel ?? null,
+      frame: img.frame,
+    }
+    const layout = isFrameActive(img.frame) ? frameLayoutOf(img) : null
+    await library.saveFile(new File([blob], name, { type: blob.type || `image/${outputFormat}` }), name, {
+      role: "export", sourceId: libraryId, edits, blockLabel: img.blockLabel ?? null,
+      width: layout?.fileWidth ?? img.outputWidth, height: layout?.fileHeight ?? img.outputHeight,
+      clearWorking: !hasWorking,
+    })
+    updateImage(img.id, { converted: true, convertedSize: blob.size })
+    return { libraryId, size: blob.size }
+  }
 
   const handleSaveToLibrary = async () => {
-    if (!selected || !toolkit.saveToLibrary) return
+    if (!selected || !library) return
     setSavingToLibrary(true)
     try {
-      const blob = await exportItem(selected, outputFormat, quality)
-      const name = exportName(selected, blob)
-      await toolkit.saveToLibrary(new File([blob], name, { type: blob.type || `image/${outputFormat}` }))
-      updateImage(selected.id, { converted: true, convertedSize: blob.size })
+      await saveItemToLibrary(selected)
+      toast.success(`Saved ${stripExtension(selected.fileName)} to ${libraryName}`)
     } catch (err) {
       console.error("Save to library failed:", err)
-      window.alert(err instanceof Error ? err.message : "Could not save to My Photos")
+      window.alert(err instanceof Error ? err.message : `Could not save to ${libraryName}`)
     } finally {
       setSavingToLibrary(false)
     }
   }
 
   const handleSaveAllToLibrary = async () => {
-    if (!toolkit.saveToLibrary || images.length === 0) return
+    if (!library || images.length === 0) return
     setSavingToLibrary(true)
     setConvertProgress(0)
+    const failed: string[] = []
     try {
       for (let i = 0; i < images.length; i++) {
         const img = images[i]!
-        const blob = await exportItem(img, outputFormat, quality)
-        const name = exportName(img, blob)
-        await toolkit.saveToLibrary(new File([blob], name, { type: blob.type || `image/${outputFormat}` }))
-        updateImage(img.id, { converted: true, convertedSize: blob.size })
+        try {
+          await saveItemToLibrary(img)
+        } catch (err) {
+          console.error(`Save of ${img.fileName} failed:`, err)
+          failed.push(img.fileName)
+        }
         setConvertProgress(i + 1)
       }
-    } catch (err) {
-      console.error("Save all to library failed:", err)
-      window.alert(err instanceof Error ? err.message : "Could not save to My Photos")
+      if (failed.length) window.alert(`These could not be saved: ${failed.join(", ")}`)
+      else toast.success(`Saved ${images.length} to ${libraryName}`)
     } finally {
       setSavingToLibrary(false)
       setConvertProgress(0)
     }
+  }
+
+  /** Throw away every edit on the selected photo and start again from the original. */
+  const handleRevertToOriginal = () => {
+    if (!selected) return
+    if (!window.confirm("Go back to the original photo? Your crop, eraser, background and enhance changes on it will be cleared.")) return
+    const orig = new Image()
+    orig.onload = () => {
+      updateImage(selected.id, {
+        src: selected.originalSrc,
+        cropApplied: false,
+        bgRemoved: false,
+        preBgSrc: null,
+        enhanced: false,
+        preEnhanceSrc: null,
+        enhanceLabel: undefined,
+        naturalWidth: orig.naturalWidth,
+        naturalHeight: orig.naturalHeight,
+        outputWidth: orig.naturalWidth,
+        outputHeight: orig.naturalHeight,
+        fixedSize: false,
+        blockLabel: null,
+        converted: false,
+      })
+      setMode("convert")
+      resetCropState()
+    }
+    orig.src = selected.originalSrc
   }
 
   // ---- Download all (ZIP) ----
@@ -1062,7 +1260,9 @@ export function ImageConverter() {
       return
     }
     const ext = selected.fileName.substring(selected.fileName.lastIndexOf("."))
-    updateImage(selected.id, { fileName: nameInput.trim() + ext })
+    // A client with a naming guide gets names tidied to lowercase-with-hyphens.
+    const base = naming ? tidyName(nameInput.trim()) : nameInput.trim()
+    updateImage(selected.id, { fileName: base + ext })
     setEditingName(false)
   }
 
@@ -1671,7 +1871,7 @@ export function ImageConverter() {
 
   const addExportSizeFromPreset = (key: string) => {
     if (!key) return
-    for (const group of PRESET_GROUPS) {
+    for (const group of presetGroups) {
       for (const p of group.presets) {
         if (buildPresetKey(group.label, p.label) === key) {
           addExportSize(p.width, p.height, `${group.label} ${p.label}`)
@@ -1729,6 +1929,7 @@ export function ImageConverter() {
   return (
     <div className="min-h-screen flex flex-col bg-gradient-to-b from-white to-slate-50/80 dark:from-slate-950 dark:to-slate-900 transition-colors animate-in fade-in-0 duration-300">
       {!isPortal && <AppHeader />}
+      {toolkit.workspaceBar}
 
       <main className="flex-1 px-6 py-8">
         <div className="max-w-5xl mx-auto">
@@ -2498,8 +2699,7 @@ export function ImageConverter() {
                       )}
                     </div>
 
-                    {/* AI Enhance / Upscale. Hidden for portal clients. */}
-                    {!isPortal && (<>
+                    {/* AI Enhance / Upscale (upscaling matters most to clients). */}
                     <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4">
                       <div className="flex items-center justify-between mb-2">
                         <Label className="text-[12px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
@@ -2548,7 +2748,7 @@ export function ImageConverter() {
                             </SelectGroup>
                             <SelectGroup>
                               <SelectLabel>Quality Fix</SelectLabel>
-                              {ENHANCE_OPS.filter((o) => o.category === "enhance").map((o) => (
+                              {ENHANCE_OPS.filter((o) => o.category === "enhance" && !(isPortal && PORTAL_HIDDEN_ENHANCE.has(o.id))).map((o) => (
                                 <SelectItem key={o.id} value={o.id}>
                                   {o.label} — {o.desc}
                                 </SelectItem>
@@ -2596,11 +2796,10 @@ export function ImageConverter() {
                         )}
 
                         <p className="text-[11px] text-slate-400 dark:text-slate-500 text-center">
-                          Processed on our servers — may take 10–30s. Apply ops in sequence.
+                          Processed on our servers, may take 10 to 30 seconds. Apply one at a time.
                         </p>
                       </div>
                     </div>
-                    </>)}
 
                     {/* Border and shadow */}
                     {frameToolsAvailable ? (
@@ -2719,7 +2918,7 @@ export function ImageConverter() {
                             <SelectValue placeholder="Choose a preset..." />
                           </SelectTrigger>
                           <SelectContent>
-                            {PRESET_GROUPS.map((group) => (
+                            {presetGroups.map((group) => (
                               <SelectGroup key={group.label}>
                                 <SelectLabel>{group.label}</SelectLabel>
                                 {group.presets.map((p) => {
@@ -2890,6 +3089,7 @@ export function ImageConverter() {
                               if (e.key === "Enter") commitRename()
                               if (e.key === "Escape") setEditingName(false)
                             }}
+                            placeholder={naming?.example ?? undefined}
                             className="flex-1 text-[12px] font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-md px-2 py-1 outline-none focus:ring-1 focus:ring-emerald-500"
                           />
                         ) : (
@@ -2903,6 +3103,12 @@ export function ImageConverter() {
                           </button>
                         )}
                       </div>
+                      {naming && (
+                        <p className="text-[11px] leading-snug text-slate-500 dark:text-slate-400 -mt-1 mb-2">
+                          Name it {naming.hint ? <span className="font-medium">{naming.hint.toLowerCase()}</span> : "by page and content"}
+                          {naming.example ? <>, for example <span className="font-mono">{naming.example}</span></> : null}. Click the name to rename.
+                        </p>
+                      )}
 
                       <div className="grid grid-cols-2 gap-y-1.5 text-[12px]">
                         <span className="text-slate-400 dark:text-slate-500">Source</span>
@@ -2990,7 +3196,7 @@ export function ImageConverter() {
                           <span>{exportError}</span>
                         </p>
                       )}
-                      {isPortal && (
+                      {library && (
                         <Button
                           onClick={handleSaveToLibrary}
                           disabled={savingToLibrary || converting || selected.outputWidth < 1 || selected.outputHeight < 1}
@@ -2999,9 +3205,23 @@ export function ImageConverter() {
                         >
                           <span className="flex items-center gap-2">
                             <Save size={15} />
-                            {savingToLibrary ? "Saving..." : "Save to My Photos"}
+                            {savingToLibrary ? "Saving..." : selected.libraryId ? `Save changes to ${libraryName}` : `Save to ${libraryName}`}
                           </span>
                         </Button>
+                      )}
+                      {library && (
+                        <p className="text-[11px] leading-snug text-slate-500 dark:text-slate-400 text-center">
+                          {selected.blockLabel ? `${selected.blockLabel} · ` : ""}The original is always kept. You can reopen and change this later.
+                        </p>
+                      )}
+                      {library && selected.src !== selected.originalSrc && (
+                        <button
+                          type="button"
+                          onClick={handleRevertToOriginal}
+                          className="w-full text-[11px] font-medium text-slate-500 hover:text-[#C41230] dark:text-slate-400 py-1"
+                        >
+                          Start over from the original
+                        </button>
                       )}
 
                       {/* Multi-size export */}
@@ -3052,7 +3272,7 @@ export function ImageConverter() {
                               <SelectValue placeholder="Add size from preset..." />
                             </SelectTrigger>
                             <SelectContent>
-                              {PRESET_GROUPS.map((group) => (
+                              {presetGroups.map((group) => (
                                 <SelectGroup key={group.label}>
                                   <SelectLabel>{group.label}</SelectLabel>
                                   {group.presets.map((p) => {
@@ -3151,7 +3371,7 @@ export function ImageConverter() {
                         </Button>
                       )}
 
-                      {isPortal && images.length > 1 && (
+                      {library && images.length > 1 && (
                         <Button
                           onClick={handleSaveAllToLibrary}
                           disabled={savingToLibrary || converting}
@@ -3160,7 +3380,7 @@ export function ImageConverter() {
                         >
                           <span className="flex items-center gap-2">
                             <Save size={15} />
-                            {savingToLibrary ? `Saving ${convertProgress}/${images.length}...` : `Save all ${images.length} to My Photos`}
+                            {savingToLibrary ? `Saving ${convertProgress}/${images.length}...` : `Save all ${images.length} to ${libraryName}`}
                           </span>
                         </Button>
                       )}

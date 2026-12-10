@@ -3,17 +3,19 @@
  * Header, two tabs (Toolkit, My Photos), sign out, and a help assistant
  * that knows nothing except how the toolkit works.
  */
-import { useCallback, useMemo } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { Navigate, NavLink, Outlet, useLocation, useNavigate, useOutletContext } from "react-router-dom"
 import { ImageDown, Image as ImagesIcon, LogOut } from "lucide-react"
 import { PortalAuthProvider, portalFetch, usePortalAuth } from "@/contexts/PortalAuthContext"
-import { ToolkitApiProvider, PORTAL_HEADERS, queueToolkitFiles, type ToolkitApi } from "@/lib/toolkitApi"
+import { ToolkitApiProvider, PORTAL_HEADERS, queueToolkitFiles, type ToolkitApi, type ToolkitHandoff } from "@/lib/toolkitApi"
+import { createLibraryClient, type ClientPresets, type LibraryClient } from "@/lib/portalLibrary"
 import { ImageConverter } from "@/pages/ImageConverter"
 import { PortalHelpFab } from "./PortalHelpFab"
-import { toast } from "@/hooks/useToast"
 
 export interface PortalOutletContext {
-  openInToolkit: (files: File[]) => void
+  openInToolkit: (files: (File | ToolkitHandoff)[]) => void
+  library: LibraryClient
+  clientPresets: ClientPresets | null
 }
 
 export function PortalArea() {
@@ -37,17 +39,22 @@ export function PortalShell() {
   const navigate = useNavigate()
   const location = useLocation()
 
-  const saveToLibrary = useCallback(async (file: File) => {
-    const form = new FormData()
-    form.append("file", file, file.name)
-    form.append("filename", file.name)
-    const res = await portalFetch("/images", { method: "POST", body: form })
-    const data = (await res.json().catch(() => ({}))) as { error?: string }
-    if (!res.ok) throw new Error(data.error || `Save failed (${res.status})`)
-    toast.success(`Saved ${file.name} to My Photos`)
-  }, [])
+  const library = useMemo(() => createLibraryClient(portalFetch), [])
+  // The client's own sizes and naming guide. The toolkit waits for these so a
+  // client with presets never sees the generic list flash first.
+  const [clientPresets, setClientPresets] = useState<ClientPresets | null>(null)
+  const [presetsReady, setPresetsReady] = useState(false)
+  useEffect(() => {
+    if (!isAuthenticated) return
+    let alive = true
+    library.presets()
+      .then((p) => { if (alive) setClientPresets(p) })
+      .catch(() => { if (alive) setClientPresets(null) })
+      .finally(() => { if (alive) setPresetsReady(true) })
+    return () => { alive = false }
+  }, [isAuthenticated, library])
 
-  const openInToolkit = useCallback((files: File[]) => {
+  const openInToolkit = useCallback((files: (File | ToolkitHandoff)[]) => {
     queueToolkitFiles(files)
     navigate("/portal")
   }, [navigate])
@@ -56,10 +63,12 @@ export function PortalShell() {
     mode: "portal",
     aiBase: "/api/portal/ai",
     headers: async (init) => ({ ...(init ?? {}), ...PORTAL_HEADERS }),
-    saveToLibrary,
-  }), [saveToLibrary])
+    library,
+    libraryName: "My Photos",
+    clientPresets,
+  }), [library, clientPresets])
 
-  if (isLoading) {
+  if (isLoading || (isAuthenticated && !presetsReady)) {
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center">
         <div className="w-8 h-8 border-2 border-[#C41230] border-t-transparent rounded-full animate-spin" />
@@ -106,7 +115,7 @@ export function PortalShell() {
             </div>
           </div>
         </header>
-        <Outlet context={{ openInToolkit } satisfies PortalOutletContext} />
+        <Outlet context={{ openInToolkit, library, clientPresets } satisfies PortalOutletContext} />
         <PortalHelpFab />
       </div>
     </ToolkitApiProvider>

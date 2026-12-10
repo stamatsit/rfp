@@ -45,6 +45,7 @@ const MigrationMatrix = lazy(() => import("./pages/MigrationMatrix").then(m => (
 const TopicIdeation = lazy(() => import("./pages/TopicIdeation").then(m => ({ default: m.TopicIdeation })))
 const PortalAdmin = lazy(() => import("./pages/PortalAdmin").then(m => ({ default: m.PortalAdmin })))
 const MigrationHub = lazy(() => import("./pages/migration-hub/MigrationHub").then(m => ({ default: m.MigrationHub })))
+const StaffClientWorkspace = lazy(() => import("./pages/StaffClientWorkspace").then(m => ({ default: m.StaffClientWorkspace })))
 const PortalArea = lazy(() => import("./pages/portal/PortalShell").then(m => ({ default: m.PortalArea })))
 const PortalShell = lazy(() => import("./pages/portal/PortalShell").then(m => ({ default: m.PortalShell })))
 const PortalToolkit = lazy(() => import("./pages/portal/PortalShell").then(m => ({ default: m.PortalToolkit })))
@@ -165,6 +166,8 @@ function AppRoutes() {
             <Route path="/listening/:topicId?" element={<ProtectedRoute><TopicIdeation /></ProtectedRoute>} />
             <Route path="/migration-hub" element={<ProtectedRoute><MigrationHub /></ProtectedRoute>} />
             <Route path="/portal-admin" element={<ProtectedRoute><PortalAdmin /></ProtectedRoute>} />
+            <Route path="/portal-admin/:clientId" element={<ProtectedRoute><StaffClientWorkspace tab="photos" /></ProtectedRoute>} />
+            <Route path="/portal-admin/:clientId/toolkit" element={<ProtectedRoute><StaffClientWorkspace tab="toolkit" /></ProtectedRoute>} />
             <Route path="/portal" element={<PortalArea />}>
               <Route path="login" element={<PortalLogin />} />
               <Route path="signup" element={<PortalSignup />} />

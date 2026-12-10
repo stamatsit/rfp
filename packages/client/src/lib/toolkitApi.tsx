@@ -11,6 +11,7 @@
  */
 import { createContext, useContext, type ReactNode } from "react"
 import { addCsrfHeader } from "@/lib/csrfToken"
+import type { ClientPresets, LibraryClient, SavedEdits } from "@/lib/portalLibrary"
 
 export interface ToolkitApi {
   mode: "internal" | "portal"
@@ -18,8 +19,16 @@ export interface ToolkitApi {
   aiBase: string
   /** Headers for a mutating call (adds CSRF or the portal marker). */
   headers: (init?: Record<string, string>) => Promise<Record<string, string>>
-  /** Portal only: persist a file to the client's library. */
-  saveToLibrary?: (file: File) => Promise<void>
+  /** A client library to save into (client portal, or Stamats in a client workspace). */
+  library?: LibraryClient
+  /** Where saved work shows up, for button labels ("My Photos", "Coe College library"). */
+  libraryName?: string
+  /** The client's own sizes and naming guide. When it has presets, only those are offered. */
+  clientPresets?: ClientPresets | null
+  /** Separate unsaved-work storage (Stamats client workspaces). Omit for the default. */
+  sessionKey?: string
+  /** Shown under the app header (which client's workspace this is). */
+  workspaceBar?: ReactNode
 }
 
 const internalApi: ToolkitApi = {
@@ -43,16 +52,29 @@ export const PORTAL_HEADERS: Record<string, string> = { "x-portal-request": "1" 
 // ─── Hand-off queue (host -> toolkit) ───────────────────────
 
 const QUEUE_EVENT = "toolkit-files-queued"
-let queued: File[] = []
+
+/** A file handed to the toolkit, with what it needs to reopen saved work. */
+export interface ToolkitHandoff {
+  file: File
+  library?: {
+    /** The original photo's id in the library. */
+    photoId: string
+    /** Edited pixels from the last save, if they differ from the original. */
+    working?: File | null
+    edits?: SavedEdits | null
+  }
+}
+
+let queued: ToolkitHandoff[] = []
 
 /** Queue files for the toolkit; it drains them once its session has restored. */
-export function queueToolkitFiles(files: File[]) {
-  queued = [...queued, ...files]
+export function queueToolkitFiles(files: (File | ToolkitHandoff)[]) {
+  queued = [...queued, ...files.map((f) => (f instanceof File ? { file: f } : f))]
   window.dispatchEvent(new CustomEvent(QUEUE_EVENT))
 }
 
 /** Take everything queued so far (the toolkit calls this). */
-export function takeToolkitFiles(): File[] {
+export function takeToolkitFiles(): ToolkitHandoff[] {
   const files = queued
   queued = []
   return files

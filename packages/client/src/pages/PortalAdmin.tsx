@@ -5,7 +5,8 @@
  * internal session.
  */
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react"
-import { Check, Copy, Globe, Mail, Plus, RefreshCw, Search, ShieldOff, ShieldCheck, Users } from "lucide-react"
+import { Check, Copy, FolderOpen, Globe, Mail, Plus, RefreshCw, Search, ShieldOff, ShieldCheck, Users } from "lucide-react"
+import { Link } from "react-router-dom"
 import { AppHeader } from "@/components/AppHeader"
 import { useDocumentTitle } from "@/hooks/useDocumentTitle"
 import { addCsrfHeader } from "@/lib/csrfToken"
@@ -179,8 +180,9 @@ export function PortalAdmin() {
                   <div className="flex items-center justify-between gap-3 mb-3">
                     <div>
                       <h2 className="text-[15px] font-semibold text-slate-900 dark:text-white">{detail.client.name}</h2>
-                      <p className="text-[12px] text-slate-500 dark:text-slate-400">{detail.imageCount} stored image{detail.imageCount === 1 ? "" : "s"} · invites are {detail.emailConfigured ? "emailed from noreply@stamats.com" : "NOT emailed (email not configured): copy the link and send it yourself"}</p>
+                      <p className="text-[12px] text-slate-500 dark:text-slate-400">{detail.imageCount} stored photo{detail.imageCount === 1 ? "" : "s"} · invites are {detail.emailConfigured ? "emailed from noreply@stamats.com" : "NOT emailed (email not configured): copy the link and send it yourself"}</p>
                     </div>
+                    <Link to={`/portal-admin/${detail.client.id}`} className={`${btn} flex-shrink-0`}><FolderOpen size={14} /> Open workspace</Link>
                   </div>
                   <form onSubmit={invite} className="flex items-center gap-2">
                     <Mail size={14} className="text-slate-400" />
