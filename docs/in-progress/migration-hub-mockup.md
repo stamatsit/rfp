@@ -1,0 +1,67 @@
+# Migration Hub mockup
+
+Clickable, hard-coded mockup of the Migration Hub product, built inside the existing app so the team can see exactly what it would look like once built. No backend, no database, no real persistence. Local React state handles interactions (approve, apply fix, tab switches, copy-to-clipboard).
+
+## Route
+
+`/migration-hub` with `?tab=` search params for screen switching.
+
+Tab values: `process`, `overview`, `editor`, `copilot`, `client`, `queue`, `rulebook`, `qa`, `launch`.
+
+## Access
+
+Gated to `ERIC_ONLY` via `featureAccess.ts` (same pattern as Pitch Deck Designer). Shows in the NavRail behind that gate.
+
+## Client: Coe College
+
+All sample data uses Coe College. CMS is Modern Campus (Omni CMS), go-live 12/15/2026. Brand tokens (Montserrat, EB Garamond, Figtree, crimson #880011, gold #D3902F) appear only in the preview panes, not in the app chrome. Google Fonts are loaded on demand when the page mounts.
+
+## Sample content
+
+The Nursing (BSN) degree page is used throughout Editor, QA, Build Queue, and Client Review. It includes deliberate errors for the checks panel to catch:
+
+- Meta description 161/155 (over limit)
+- Oxford comma in intro (Coe style: no Oxford comma)
+- Button text "Apply to Coe" not uppercase (should be "APPLY TO COE")
+- Italic emphasis on "Nursing" (a key noun; should be a function word like "a")
+- Testimonial quote 98/50 (over limit)
+- "Admissions" instead of "Admission"
+
+QA screen shows: H1 italic emphasis lost, meta description missing from built page, CTA text changed after approval.
+
+## Files
+
+### New files
+- `packages/client/src/pages/migration-hub/MigrationHub.tsx` - Main shell with tab navigation
+- `packages/client/src/pages/migration-hub/mockData.ts` - All hard-coded sample data
+- `packages/client/src/pages/migration-hub/ProcessMap.tsx` - Screen 1: 8-stage process map, comparison table
+- `packages/client/src/pages/migration-hub/ProjectHub.tsx` - Screen 2: PM dashboard with KPIs, pipeline, sections
+- `packages/client/src/pages/migration-hub/CopyEditor.tsx` - Screen 3: Three-panel editor with Coe preview
+- `packages/client/src/pages/migration-hub/CopilotView.tsx` - Screen 4: Copilot chat with embedded editor widget
+- `packages/client/src/pages/migration-hub/ClientReview.tsx` - Screen 5: Client review portal
+- `packages/client/src/pages/migration-hub/BuildQueue.tsx` - Screen 6: Kanban queue with build packet
+- `packages/client/src/pages/migration-hub/RulebookHelp.tsx` - Screen 7: Q&A chat, rule detail, decisions
+- `packages/client/src/pages/migration-hub/QAReport.tsx` - Screen 8: Field comparison, structural checks
+- `packages/client/src/pages/migration-hub/LaunchCenter.tsx` - Screen 9: Checklist, redirects, sign-offs
+
+### Changed files
+- `packages/client/src/App.tsx` - Added lazy import and route for `/migration-hub`
+- `packages/client/src/lib/featureAccess.ts` - Added `MIGRATION_HUB_ALLOW` (= ERIC_ONLY)
+- `packages/client/src/components/NavRail.tsx` - Added Migration Hub entry with GitMerge icon
+- `packages/client/src/components/AppHeader.tsx` - Added page config for breadcrumb
+- `docs/IN_PROGRESS.md` - Added entry
+
+## Decisions
+
+- Used tabs with search params (matching MigrationMatrix pattern) rather than nested routes, for simplicity.
+- Used indigo accent color for the Hub chrome (matching the concept mockups' purple accent) rather than the MigrationMatrix's crimson.
+- Coe brand fonts loaded via Google Fonts link injected on mount, not added to index.html, so they only load when this page is visited.
+- Client review screen has a crimson header to feel client-facing but uses the same component patterns as the rest of the app.
+- Sample data badge visible on data screens per the original concept.
+
+## What is left
+
+- Not deployed. Lives on branch `migration-hub-mockup`.
+- No dark mode testing done on the Coe preview panes (they have inline styles for the brand colors, which don't respond to dark mode).
+- No mobile responsive testing beyond the Mobile preview toggle in the editor.
+- No real data, no backend, no API calls. This is a pure mockup.

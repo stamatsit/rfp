@@ -36,6 +36,12 @@ eric.yerke@stamats.com until go-live.
 - **Detail doc:** [in-progress/migration-matrix.md](in-progress/migration-matrix.md)
 
 
+### Migration Hub mockup (clickable demo)
+Hard-coded, no-backend mockup of the Migration Hub product concept, built inside the existing app as 9 tabbed screens at `/migration-hub`. Uses Coe College as the sample client with realistic data. Gated to Eric only.
+
+- **Status:** Built on branch `migration-hub-mockup`, not deployed.
+- **Detail doc:** [in-progress/migration-hub-mockup.md](in-progress/migration-hub-mockup.md)
+
 ### Content Matrix (DynoMapper)
 One-page tool (eric.yerke@stamats.com only) that turns an existing DynoMapper crawl into a per-page remediation worksheet — export to CSV, with optional AI-drafted fixes (meta descriptions, titles, ROT verdicts, classifications). DynoMapper supplies the facts; the LLM drafts the fixes on the way out.
 

@@ -42,6 +42,7 @@ const pageConfig: Record<string, { title: string }> = {
   "/pitch-deck": { title: "Pitch Deck Designer" },
   "/meetings": { title: "Meeting Intake" },
   "/analytics": { title: "Proposal Analytics" },
+  "/migration-hub": { title: "Migration Hub" },
 }
 
 function ThemeToggle() {

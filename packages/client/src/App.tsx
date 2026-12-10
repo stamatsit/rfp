@@ -44,6 +44,7 @@ const ContentMatrix = lazy(() => import("./pages/ContentMatrix").then(m => ({ de
 const MigrationMatrix = lazy(() => import("./pages/MigrationMatrix").then(m => ({ default: m.MigrationMatrix })))
 const TopicIdeation = lazy(() => import("./pages/TopicIdeation").then(m => ({ default: m.TopicIdeation })))
 const PortalAdmin = lazy(() => import("./pages/PortalAdmin").then(m => ({ default: m.PortalAdmin })))
+const MigrationHub = lazy(() => import("./pages/migration-hub/MigrationHub").then(m => ({ default: m.MigrationHub })))
 const PortalArea = lazy(() => import("./pages/portal/PortalShell").then(m => ({ default: m.PortalArea })))
 const PortalShell = lazy(() => import("./pages/portal/PortalShell").then(m => ({ default: m.PortalShell })))
 const PortalToolkit = lazy(() => import("./pages/portal/PortalShell").then(m => ({ default: m.PortalToolkit })))
@@ -162,6 +163,7 @@ function AppRoutes() {
             <Route path="/migration" element={<ProtectedRoute><MigrationMatrix /></ProtectedRoute>} />
             {/* One route for list and topic so a scan started on the list keeps its live stream after navigating. */}
             <Route path="/listening/:topicId?" element={<ProtectedRoute><TopicIdeation /></ProtectedRoute>} />
+            <Route path="/migration-hub" element={<ProtectedRoute><MigrationHub /></ProtectedRoute>} />
             <Route path="/portal-admin" element={<ProtectedRoute><PortalAdmin /></ProtectedRoute>} />
             <Route path="/portal" element={<PortalArea />}>
               <Route path="login" element={<PortalLogin />} />

@@ -29,6 +29,9 @@ export const TOPIC_IDEATION_ALLOW = [
   "leslie.schmidt@stamats.com",
 ] as const
 
+/** Migration Hub mockup: Eric only (demo, no production data). */
+export const MIGRATION_HUB_ALLOW = ERIC_ONLY
+
 /** Case-insensitive membership test; tolerates a missing/loading user. */
 export function canAccess(allow: readonly string[], email: string | null | undefined): boolean {
   return !!email && allow.includes(email.trim().toLowerCase())
