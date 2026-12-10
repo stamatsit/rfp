@@ -21,19 +21,31 @@ import { BuildQueue } from "./BuildQueue"
 import { RulebookHelp } from "./RulebookHelp"
 import { QAReport } from "./QAReport"
 import { LaunchCenter } from "./LaunchCenter"
+import type { TabId } from "./ui"
 
-const TABS = [
-  { id: "process", label: "Process", icon: Map },
-  { id: "overview", label: "Overview", icon: LayoutDashboard },
-  { id: "editor", label: "Copy editor", icon: FileEdit },
-  { id: "client", label: "Client review", icon: Users },
-  { id: "queue", label: "Build queue", icon: Hammer },
-  { id: "rulebook", label: "Rulebook", icon: BookOpen },
-  { id: "qa", label: "QA", icon: ClipboardCheck },
-  { id: "launch", label: "Launch", icon: Rocket },
-] as const
+type NavItem = { id: TabId; label: string; icon: typeof Map; count?: number }
 
-type TabId = (typeof TABS)[number]["id"]
+const NAV: { group?: string; items: NavItem[] }[] = [
+  { items: [{ id: "overview", label: "Overview", icon: LayoutDashboard }] },
+  {
+    group: "Workflow",
+    items: [
+      { id: "editor", label: "Write", icon: FileEdit },
+      { id: "client", label: "Client review", icon: Users, count: 11 },
+      { id: "queue", label: "Build", icon: Hammer, count: 3 },
+      { id: "qa", label: "QA", icon: ClipboardCheck, count: 3 },
+      { id: "launch", label: "Launch", icon: Rocket },
+    ],
+  },
+  {
+    group: "Reference",
+    items: [
+      { id: "rulebook", label: "Rulebook", icon: BookOpen, count: 4 },
+      { id: "process", label: "How it works", icon: Map },
+    ],
+  },
+]
+const ALL_IDS = NAV.flatMap((g) => g.items.map((i) => i.id))
 
 /** Load Coe brand fonts for the preview panes (Montserrat, EB Garamond, Figtree). */
 function useCoePreviewFonts() {
@@ -54,10 +66,11 @@ export function MigrationHub() {
   useCoePreviewFonts()
   const [searchParams, setSearchParams] = useSearchParams()
   const requested = searchParams.get("tab")
-  const tab: TabId = TABS.some((t) => t.id === requested) ? (requested as TabId) : "process"
+  const tab: TabId = ALL_IDS.includes(requested as TabId) ? (requested as TabId) : "overview"
 
   const setTab = (id: TabId) => {
     setSearchParams({ tab: id }, { replace: true })
+    window.scrollTo({ top: 0 })
   }
 
   // Toast state for copy-to-clipboard feedback
@@ -75,7 +88,7 @@ export function MigrationHub() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-gradient-to-b from-white to-slate-50/80 dark:from-slate-950 dark:to-slate-900">
+    <div className="min-h-screen flex flex-col bg-slate-50/60 dark:bg-slate-950">
       <AppHeader
         breadcrumbs={[
           { label: "Library", href: "/" },
@@ -83,60 +96,70 @@ export function MigrationHub() {
         ]}
       />
 
-      <div className="max-w-6xl mx-auto w-full px-4 sm:px-6 py-6">
-        {/* Page header */}
-        <div className="flex flex-wrap items-center justify-between gap-4 mb-1">
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <span className="text-xs font-semibold uppercase tracking-[0.08em] text-indigo-600 dark:text-indigo-400">
-                Migration Hub
-              </span>
-              <span className="text-xs px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 font-semibold">
-                Sample data
-              </span>
-            </div>
-            <h1 className="text-2xl font-semibold text-slate-900 dark:text-white tracking-tight">
-              {COE_PROJECT.name}
-            </h1>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-              {COE_PROJECT.cms} &middot; Go-live {COE_PROJECT.goLiveLabel} ({COE_PROJECT.daysToLaunch} days)
+      <div className="flex-1 flex w-full max-w-[1440px] mx-auto">
+        {/* Sidebar: project, then the workflow in order, then reference */}
+        <aside className="hidden md:flex w-56 shrink-0 flex-col gap-5 px-3 py-6 border-r border-black/[0.06] dark:border-white/[0.08] sticky top-[57px] self-start h-[calc(100vh-57px)]">
+          <div className="px-2">
+            <p className="text-sm font-semibold text-slate-900 dark:text-white">{COE_PROJECT.name}</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{COE_PROJECT.cms}</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-2">
+              Go-live {COE_PROJECT.goLiveLabel} &middot; <span className="text-slate-900 dark:text-white font-medium">{COE_PROJECT.daysToLaunch} days</span>
             </p>
           </div>
-        </div>
+          <nav className="flex flex-col gap-4">
+            {NAV.map((g, gi) => (
+              <div key={gi} className="flex flex-col gap-0.5">
+                {g.group && <p className="px-2 pb-1 text-[11px] font-medium text-slate-400 dark:text-slate-500">{g.group}</p>}
+                {g.items.map((t) => {
+                  const Icon = t.icon
+                  const active = tab === t.id
+                  return (
+                    <button
+                      key={t.id}
+                      onClick={() => setTab(t.id)}
+                      aria-current={active ? "page" : undefined}
+                      className={`flex items-center gap-2.5 px-2 py-1.5 rounded-lg text-[13px] transition ${
+                        active
+                          ? "bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white font-medium"
+                          : "text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white"
+                      }`}
+                    >
+                      <Icon size={15} strokeWidth={active ? 2.25 : 1.75} className={active ? "text-indigo-600 dark:text-indigo-400" : ""} />
+                      <span className="flex-1 text-left">{t.label}</span>
+                      {t.count != null && <span className="text-[11px] tabular-nums text-slate-400 dark:text-slate-500">{t.count}</span>}
+                    </button>
+                  )
+                })}
+              </div>
+            ))}
+          </nav>
+          <p className="mt-auto px-2 text-[11px] text-slate-400 dark:text-slate-500">Prototype with sample data</p>
+        </aside>
 
-        {/* Tab bar */}
-        <div className="flex items-center gap-1 border-b border-black/[0.06] dark:border-white/[0.08] mb-6 mt-4 overflow-x-auto">
-          {TABS.map((t) => {
-            const Icon = t.icon
-            const isActive = tab === t.id
-            return (
+        <main className="flex-1 min-w-0 px-4 sm:px-8 py-6">
+          {/* Small screens: the same nav as a scrolling row */}
+          <div className="md:hidden flex gap-1 overflow-x-auto mb-5 -mx-1">
+            {NAV.flatMap((g) => g.items).map((t) => (
               <button
                 key={t.id}
                 onClick={() => setTab(t.id)}
-                className={`flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium border-b-2 transition-all duration-200 whitespace-nowrap ${
-                  isActive
-                    ? "border-indigo-600 text-indigo-600 dark:text-indigo-400 dark:border-indigo-400"
-                    : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600"
-                }`}
+                className={`px-3 py-1.5 rounded-lg text-[13px] whitespace-nowrap ${tab === t.id ? "bg-slate-100 dark:bg-slate-800 font-medium text-slate-900 dark:text-white" : "text-slate-600 dark:text-slate-400"}`}
               >
-                <Icon size={13} strokeWidth={isActive ? 2.5 : 2} />
                 {t.label}
               </button>
-            )
-          })}
-        </div>
-
-        {/* Tab content */}
-        <div className="animate-fade-in">
-          {tab === "process" && <ProcessMap onNavigate={setTab} />}
-          {tab === "overview" && <ProjectHub onNavigate={setTab} />}
-          {tab === "editor" && <CopyEditor copyToClipboard={copyToClipboard} notify={setToastMsg} onNavigate={setTab} />}
-          {tab === "client" && <ClientReview />}
-          {tab === "queue" && <BuildQueue copyToClipboard={copyToClipboard} onNavigate={setTab} />}
-          {tab === "rulebook" && <RulebookHelp />}
-          {tab === "qa" && <QAReport onNavigate={setTab} />}
-          {tab === "launch" && <LaunchCenter />}
-        </div>
+            ))}
+          </div>
+          <div key={tab} className="animate-fade-in">
+            {tab === "process" && <ProcessMap onNavigate={setTab} />}
+            {tab === "overview" && <ProjectHub onNavigate={setTab} />}
+            {tab === "editor" && <CopyEditor copyToClipboard={copyToClipboard} notify={setToastMsg} onNavigate={setTab} />}
+            {tab === "client" && <ClientReview />}
+            {tab === "queue" && <BuildQueue copyToClipboard={copyToClipboard} onNavigate={setTab} />}
+            {tab === "rulebook" && <RulebookHelp />}
+            {tab === "qa" && <QAReport onNavigate={setTab} />}
+            {tab === "launch" && <LaunchCenter />}
+          </div>
+        </main>
       </div>
 
       {/* Copy toast */}

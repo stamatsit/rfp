@@ -76,3 +76,11 @@ Everything is 100% contained in Migration Hub. No Microsoft 365 Copilot, no SPFx
 - Checks are hidden by default behind the "Checks" button; QA highlights on the page show only while the panel is open.
 - Deliberate deviations: Font Awesome 7 Duotone glyphs (paid) are lucide icons; banner and testimonial use Coe Nursing photos from coe.edu; Timeline stripe pattern cropped from Figma's render (code export omits pattern fills).
 - Testimonial is Cierra Nickerson '19, quote verbatim from coe.edu's Nursing page. Never attach a "fix" to a real person's words.
+
+## Simplified UI (2026-12-10)
+
+Eric found the prototype "a tad overwhelming". Redesigned against the AOS UI reference library:
+- Left sidebar in workflow order replaces the 8 equal tabs (Attio, Squarespace). Default view is Overview; "How it works" (old Process tab) moved to a Reference group with Rulebook.
+- One visual language in `ui.tsx`: hairline Panel, status as dot plus word (PandaDoc), indigo only on the primary action. No coloured callout boxes.
+- Overview: Supabase metric tiles plus one Needs attention list. Build: HubSpot board with the packet as a side record. QA: Spellbook issues first, passing checks folded. Launch: Squarespace grouped checklist plus one go-live card. Client review: Aboard document approval. Rulebook: Resend ask box plus docs-style rule list. How it works: Mercury numbered steps.
+- The copy editor demo (live edits, checks, fixes, sign-off flow, reset) is unchanged in behaviour.

@@ -1,209 +1,144 @@
 import { useState } from "react"
 import { CLIENT_REVIEW, COE_BRAND } from "./mockData"
 import coeLogoWhite from "./assets/coe-logo-horizontal-white.svg"
+import { ViewHeader, Status, Btn } from "./ui"
 
-function Card({ children, className = "" }: { children: React.ReactNode; className?: string }) {
-  return (
-    <div className={`bg-white dark:bg-slate-900 border border-black/[0.06] dark:border-white/[0.08] rounded-2xl ${className}`}>
-      {children}
-    </div>
-  )
-}
+// Pattern: Aboard document approval (document in the middle, one right column with status, comment and Approve).
 
 export function ClientReview() {
-  const [viewMode, setViewMode] = useState<"side-by-side" | "new-only" | "changes">("side-by-side")
+  const [viewMode, setViewMode] = useState<"side-by-side" | "new-only">("side-by-side")
   const [approved, setApproved] = useState(false)
+  const crimson = COE_BRAND.crimson
 
   return (
-    <div className="flex flex-col gap-4">
-      {/* Client portal header (lighter chrome to feel client-facing) */}
-      <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: COE_BRAND.crimson }}>
-        <div className="px-5 py-4 flex flex-wrap justify-between items-center gap-3">
+    <div>
+      <ViewHeader title="Client review" meta={`The client's portal, as ${CLIENT_REVIEW.reviewer} sees it`} />
+
+      <div className="rounded-xl border border-black/[0.07] dark:border-white/[0.08] overflow-hidden bg-white dark:bg-slate-900">
+        {/* Portal bar */}
+        <div className="px-5 py-3 flex flex-wrap justify-between items-center gap-3" style={{ backgroundColor: crimson }}>
           <div className="flex items-center gap-3">
-            <img src={coeLogoWhite} alt="Coe College" className="h-7 w-auto pr-3 mr-1 border-r border-white/25" />
-            <div className="text-white">
-              <p className="font-semibold text-sm">Website review</p>
-              <p className="text-[11px] opacity-80">Coe College &middot; new site</p>
-            </div>
+            <img src={coeLogoWhite} alt="Coe College" className="h-6 w-auto pr-3 border-r border-white/25" />
+            <span className="text-white text-sm font-medium">Website review</span>
           </div>
-          <div className="flex items-center gap-3 text-white text-xs">
-            <span className="opacity-80">Signed in as {CLIENT_REVIEW.reviewer}</span>
-            <span className="text-[10px] opacity-60">Powered by Migration Hub</span>
+          <span className="text-white/80 text-xs">{CLIENT_REVIEW.reviewer}</span>
+        </div>
+
+        {/* Progress line */}
+        <div className="px-5 py-3 flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-black/[0.06] dark:border-white/[0.08]">
+          <p className="text-sm text-slate-900 dark:text-white">
+            <span className="font-semibold">{CLIENT_REVIEW.pagesWaiting} pages</span> waiting for you
+          </p>
+          <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+            <span className="w-32 h-1 rounded-full bg-slate-100 dark:bg-slate-800">
+              <span className="block h-1 rounded-full" style={{ width: `${CLIENT_REVIEW.approvedPct}%`, backgroundColor: crimson }} />
+            </span>
+            {CLIENT_REVIEW.totalApproved} of {CLIENT_REVIEW.totalPages} approved
           </div>
         </div>
-      </div>
 
-      <div className="flex flex-wrap gap-4">
-        {/* Hero stat cards */}
-        <div className="flex-[2_1_420px] min-w-0">
-          <Card className="p-5">
-            <h2 className="text-xl font-semibold text-slate-900 dark:text-white">
-              You have {CLIENT_REVIEW.pagesWaiting} pages waiting for review
-            </h2>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-              Academic Programs is first. Approving a page locks its copy for building.
-            </p>
-            <div className="h-2 rounded-full mt-3" style={{ backgroundColor: COE_BRAND.xlightGray }}>
-              <div
-                className="h-2 rounded-full"
-                style={{ width: `${CLIENT_REVIEW.approvedPct}%`, backgroundColor: COE_BRAND.crimson }}
-              />
-            </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              {CLIENT_REVIEW.totalApproved} of {CLIENT_REVIEW.totalPages} pages approved or signed off
-            </p>
-          </Card>
-        </div>
-
-        {/* Asset requests */}
-        <div className="flex-[1_1_260px] min-w-0">
-          <Card className="p-5">
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-white mb-3">We need from you</h3>
-            <div className="flex flex-col gap-2">
-              {CLIENT_REVIEW.assetRequests.map((a) => (
-                <div key={a.label} className="flex justify-between text-sm">
-                  <span className="text-slate-700 dark:text-slate-300">{a.label}</span>
-                  <span className={`font-semibold text-xs ${a.due === "overdue" ? "text-red-600 dark:text-red-400" : "text-amber-600 dark:text-amber-400"}`}>
-                    {a.detail ? `${a.detail} · ` : ""}{a.due}
-                  </span>
-                </div>
-              ))}
-            </div>
-            <button className="mt-3 text-xs font-semibold px-3 py-2 rounded-lg border text-slate-700 dark:text-slate-300 border-black/[0.06] dark:border-white/[0.08] hover:bg-slate-50 dark:hover:bg-slate-800 transition" style={{ borderColor: COE_BRAND.crimson, color: COE_BRAND.crimson }}>
-              Upload files
-            </button>
-          </Card>
-        </div>
-      </div>
-
-      {/* Review area */}
-      <div className="flex flex-wrap gap-4 items-start">
-        {/* Page list sidebar */}
-        <div className="flex-[1_1_240px] max-w-[300px]">
-          <Card className="p-2">
+        <div className="grid lg:grid-cols-[220px_1fr_300px]">
+          {/* Page list */}
+          <nav className="border-b lg:border-b-0 lg:border-r border-black/[0.06] dark:border-white/[0.08] py-3">
             {CLIENT_REVIEW.sections.map((s) => (
-              <div key={s.name}>
-                <p className="px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.06em] text-slate-500 dark:text-slate-400 mt-1">
-                  {s.name} &middot; {s.count}
-                </p>
+              <div key={s.name} className="mb-2">
+                <p className="px-5 py-1.5 text-[11px] text-slate-400">{s.name}</p>
                 {s.pages.map((p) => (
                   <div
                     key={p.title}
-                    className={`px-3 py-2.5 rounded-lg flex flex-col gap-0.5 cursor-default ${
-                      p.active
-                        ? "bg-emerald-50 dark:bg-emerald-950/40"
-                        : "hover:bg-slate-50 dark:hover:bg-slate-800 transition"
+                    className={`px-5 py-1.5 text-[13px] cursor-default ${
+                      p.active ? "bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white font-medium" : "text-slate-600 dark:text-slate-400"
                     }`}
                   >
-                    <span className={`text-sm font-semibold ${p.active ? "text-emerald-800 dark:text-emerald-200" : "text-slate-900 dark:text-white"}`}>
-                      {p.title}
-                    </span>
-                    <span className="text-[11px] text-slate-500 dark:text-slate-400">{p.type}</span>
+                    {p.title}
                   </div>
                 ))}
               </div>
             ))}
-          </Card>
-        </div>
+          </nav>
 
-        {/* Page review panel */}
-        <div className="flex-[999_1_600px] min-w-0">
-          <Card className="overflow-hidden">
-            {/* Review header */}
-            <div className="flex flex-wrap justify-between items-center gap-2 px-4 py-3 border-b border-black/[0.06] dark:border-white/[0.08]">
-              <div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">Copy approval &middot; version 3</p>
-                <h3 className="text-base font-semibold text-slate-900 dark:text-white">Nursing (BSN)</h3>
-              </div>
-              <div className="flex gap-1 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg">
-                {(["side-by-side", "new-only", "changes"] as const).map((m) => (
+          {/* The page */}
+          <div className="min-w-0 border-b lg:border-b-0 lg:border-r border-black/[0.06] dark:border-white/[0.08]">
+            <div className="flex items-center justify-between gap-2 px-5 py-3 border-b border-black/[0.06] dark:border-white/[0.08]">
+              <p className="text-[13px] font-medium text-slate-900 dark:text-white">Nursing (BSN)</p>
+              <div className="flex gap-0.5 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-md">
+                {(["side-by-side", "new-only"] as const).map((m) => (
                   <button
                     key={m}
                     onClick={() => setViewMode(m)}
-                    className={`text-[11px] font-semibold px-2.5 py-1.5 rounded-md transition ${
-                      viewMode === m
-                        ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm"
-                        : "text-slate-500 dark:text-slate-400"
+                    className={`text-xs px-2.5 py-1 rounded transition ${
+                      viewMode === m ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm" : "text-slate-500 dark:text-slate-400"
                     }`}
                   >
-                    {m === "side-by-side" ? "Side by side" : m === "new-only" ? "New only" : "Changes"}
+                    {m === "side-by-side" ? "Compare" : "New only"}
                   </button>
                 ))}
               </div>
             </div>
-
-            {/* Comparison content */}
-            <div className="grid grid-cols-2">
-              {/* Current site */}
-              {viewMode !== "new-only" && (
-                <div className="p-4 border-r border-black/[0.06] dark:border-white/[0.08] bg-slate-50 dark:bg-slate-800/30">
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.06em] text-slate-500 dark:text-slate-400 mb-2">Current site</p>
-                  <h4 className="text-lg font-bold text-slate-700 dark:text-slate-300">Nursing</h4>
-                  <p className="text-sm leading-relaxed text-slate-500 dark:text-slate-400 mt-2">
+            <div className={`grid ${viewMode === "side-by-side" ? "sm:grid-cols-2" : ""}`}>
+              {viewMode === "side-by-side" && (
+                <div className="px-5 py-5 sm:border-r border-black/[0.06] dark:border-white/[0.08]">
+                  <p className="text-[11px] text-slate-400 mb-3">Current site</p>
+                  <h4 className="text-lg font-semibold text-slate-500">Nursing</h4>
+                  <p className="text-sm leading-relaxed text-slate-400 mt-2">
                     The Nursing program at Coe College prepares students for a Bachelor of Science in Nursing degree. The program requires completion of prerequisite courses prior to application...
                   </p>
                 </div>
               )}
-              {/* New site */}
-              <div className={`p-4 relative ${viewMode === "new-only" ? "col-span-2" : ""}`}>
-                <p className="text-[10px] font-semibold uppercase tracking-[0.06em] mb-2" style={{ color: COE_BRAND.crimson }}>
-                  New site
-                </p>
-                <h4 className="text-lg font-bold" style={{ fontFamily: COE_BRAND.headingFont, color: COE_BRAND.crimson }}>
+              <div className="px-5 py-5 relative">
+                <p className="text-[11px] mb-3" style={{ color: crimson }}>New site</p>
+                <h4 className="text-lg font-bold" style={{ fontFamily: COE_BRAND.headingFont, color: crimson }}>
                   Nursing (BSN)
                 </h4>
-                <p className="text-base font-semibold mt-2" style={{ fontFamily: COE_BRAND.headingFont, color: COE_BRAND.crimson }}>
+                <p className="text-base font-semibold mt-2" style={{ fontFamily: COE_BRAND.headingFont, color: crimson }}>
                   <span className="bg-amber-100 dark:bg-amber-900/30">Start your career in healthcare</span>
+                  <sup className="ml-1 inline-flex size-4 rounded-full bg-amber-500 text-white text-[10px] font-bold items-center justify-center align-middle">1</sup>
                 </p>
                 <p className="text-sm leading-relaxed mt-2" style={{ color: COE_BRAND.charcoal }}>
                   Prepare for the NCLEX-RN exam with hands-on clinical experience at local hospitals. Finish your prerequisites, then apply to the program.
                 </p>
-                {/* Comment pin indicator */}
-                <span className="absolute right-4 top-16 w-6 h-6 rounded-full bg-amber-500 text-white text-[11px] font-bold flex items-center justify-center">
-                  1
-                </span>
               </div>
+            </div>
+          </div>
+
+          {/* Review column */}
+          <div className="flex flex-col">
+            <div className="px-5 py-4 flex-1 flex flex-col gap-3">
+              <p className="text-xs text-slate-400">Copy approval &middot; version 3</p>
+              <div className="rounded-lg border border-black/[0.08] dark:border-white/[0.1] p-3">
+                <p className="text-xs text-slate-500 dark:text-slate-400 mb-1 flex items-center gap-1.5">
+                  <span className="size-4 rounded-full bg-amber-500 text-white text-[10px] font-bold flex items-center justify-center">1</span>
+                  Your comment
+                </p>
+                <p className="text-[13px] text-slate-800 dark:text-slate-200 leading-relaxed">
+                  Can we adjust the subtext to reference BSN specifically? Something like "Earn your BSN in four years."
+                </p>
+              </div>
+              {approved ? (
+                <Status tone="green" className="mt-1">Approved with 1 comment</Status>
+              ) : (
+                <div className="flex flex-col gap-2 mt-1">
+                  <button onClick={() => setApproved(true)} className="text-[13px] font-medium py-2 rounded-lg text-white" style={{ backgroundColor: crimson }}>
+                    Approve with 1 comment
+                  </button>
+                  <Btn className="py-2">Request changes</Btn>
+                </div>
+              )}
             </div>
 
-            {/* Comment and actions */}
-            <div className="flex flex-wrap gap-4 p-4 border-t border-black/[0.06] dark:border-white/[0.08] bg-slate-50 dark:bg-slate-800/30">
-              <div className="flex-[999_1_360px] min-w-0 flex flex-col gap-2">
-                <label className="text-xs font-semibold text-slate-600 dark:text-slate-400">Comment on highlighted text</label>
-                <textarea
-                  readOnly
-                  rows={2}
-                  value="Can we adjust the subtext to reference BSN specifically? Something like 'Earn your BSN in four years.'"
-                  className="w-full text-[13px] text-slate-900 dark:text-white bg-white dark:bg-slate-900 border border-black/[0.06] dark:border-white/[0.08] rounded-lg px-2.5 py-2 resize-none"
-                />
-                <div className="flex gap-2 items-center">
-                  <button className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-black/[0.06] dark:border-white/[0.08] text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 transition">
-                    Attach screenshot
-                  </button>
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400">Screenshot is captured automatically for this pin</span>
-                </div>
-              </div>
-              <div className="flex-[1_1_220px] flex flex-col gap-2 justify-end">
-                {approved ? (
-                  <div className="text-center py-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-sm font-semibold">
-                    Page approved
-                  </div>
-                ) : (
-                  <>
-                    <button
-                      onClick={() => setApproved(true)}
-                      className="text-sm font-semibold py-3 rounded-xl text-white transition"
-                      style={{ backgroundColor: COE_BRAND.crimson }}
-                    >
-                      Approve with 1 comment
-                    </button>
-                    <button className="text-sm font-semibold py-2.5 rounded-xl border border-black/[0.06] dark:border-white/[0.08] text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 transition">
-                      Request changes
-                    </button>
-                  </>
-                )}
-              </div>
+            <div className="px-5 py-4 border-t border-black/[0.06] dark:border-white/[0.08]">
+              <p className="text-[13px] font-medium text-slate-900 dark:text-white mb-2">We need from you</p>
+              <ul className="flex flex-col gap-2">
+                {CLIENT_REVIEW.assetRequests.map((r) => (
+                  <li key={r.label} className="flex justify-between gap-2 text-[13px]">
+                    <span className="text-slate-600 dark:text-slate-400">{r.label}</span>
+                    <Status tone={r.due === "overdue" ? "red" : "amber"} className="!text-xs">{r.due}</Status>
+                  </li>
+                ))}
+              </ul>
+              <Btn className="mt-3 w-full">Upload files</Btn>
             </div>
-          </Card>
+          </div>
         </div>
       </div>
     </div>

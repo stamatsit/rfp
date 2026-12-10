@@ -1,166 +1,117 @@
-import { KPIS, PIPELINE, SECTIONS, ALERTS, BUILDERS, COE_PROJECT } from "./mockData"
+import { ChevronRight } from "lucide-react"
+import { KPIS, PIPELINE, SECTIONS, ALERTS, COE_PROJECT } from "./mockData"
+import { Panel, PanelHeader, Stat, Status, ViewHeader, Btn, type TabId } from "./ui"
 
-type TabId = "process" | "overview" | "editor" | "client" | "queue" | "rulebook" | "qa" | "launch"
+// Pattern: Supabase project overview (quiet metric tiles) and Contra/Gorgias action items (one short list of what needs a person).
 
-const STATUS_COLORS = {
-  red: "bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300",
-  amber: "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300",
-  green: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300",
-  blue: "bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300",
-}
-
-const ALERT_STYLES = {
-  red: "bg-red-50 dark:bg-red-950/40 text-red-800 dark:text-red-200",
-  amber: "bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200",
-  neutral: "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300",
-}
-
-function Card({ children, className = "" }: { children: React.ReactNode; className?: string }) {
-  return (
-    <div className={`bg-white dark:bg-slate-900 border border-black/[0.06] dark:border-white/[0.08] rounded-2xl p-5 ${className}`}>
-      {children}
-    </div>
-  )
-}
+const ALERT_TARGET: { tab: TabId; action: string }[] = [
+  { tab: "queue", action: "Open build" },
+  { tab: "qa", action: "Review diff" },
+  { tab: "client", action: "View comments" },
+]
 
 export function ProjectHub({ onNavigate }: { onNavigate: (tab: TabId) => void }) {
+  const otherPages = KPIS.pagesInScope - SECTIONS.reduce((n, s) => n + s.pages, 0)
   return (
-    <div className="flex flex-col gap-5">
-      {/* KPI cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <Card>
-          <p className="text-xs text-slate-500 dark:text-slate-400">Pages in scope</p>
-          <p className="text-3xl font-semibold text-slate-900 dark:text-white mt-1 tabular-nums">{KPIS.pagesInScope}</p>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{KPIS.scopeBreakdown}</p>
-        </Card>
-        <Card>
-          <p className="text-xs text-slate-500 dark:text-slate-400">Built</p>
-          <p className="text-3xl font-semibold text-slate-900 dark:text-white mt-1 tabular-nums">
-            {KPIS.built} <span className="text-base text-slate-500 dark:text-slate-400">{KPIS.builtPct}%</span>
-          </p>
-          <div className="h-1.5 rounded-full bg-indigo-100 dark:bg-indigo-950/40 mt-2">
-            <div className="h-1.5 rounded-full bg-indigo-600" style={{ width: `${KPIS.builtPct}%` }} />
-          </div>
-        </Card>
-        <Card>
-          <p className="text-xs text-slate-500 dark:text-slate-400">QA first-pass rate</p>
-          <p className="text-3xl font-semibold text-slate-900 dark:text-white mt-1 tabular-nums">{KPIS.qaFirstPassRate}%</p>
-          <p className="text-xs text-emerald-600 dark:text-emerald-400 mt-1">Up from {KPIS.qaLastMonth}% last month</p>
-        </Card>
-        <Card>
-          <p className="text-xs text-slate-500 dark:text-slate-400">Waiting on client</p>
-          <p className="text-3xl font-semibold text-slate-900 dark:text-white mt-1 tabular-nums">{KPIS.waitingOnClient}</p>
-          <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">{KPIS.waitingDetail}</p>
-        </Card>
+    <div className="flex flex-col gap-6">
+      <ViewHeader
+        title="Overview"
+        meta={`${COE_PROJECT.name} · ${KPIS.built} of ${KPIS.pagesInScope} pages built`}
+        actions={
+          <Btn kind="ghost" onClick={() => onNavigate("process")}>
+            How it works
+          </Btn>
+        }
+      />
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <Stat label="Pages built" value={`${KPIS.builtPct}%`} sub={`${KPIS.built} of ${KPIS.pagesInScope}`} />
+        <Stat label="QA first-pass rate" value={`${KPIS.qaFirstPassRate}%`} sub={`Up from ${KPIS.qaLastMonth}% last month`} />
+        <Stat label="Waiting on client" value={KPIS.waitingOnClient} sub={KPIS.waitingDetail} onClick={() => onNavigate("client")} />
+        <Stat label="Days to go-live" value={COE_PROJECT.daysToLaunch} sub={COE_PROJECT.goLiveLabel} onClick={() => onNavigate("launch")} />
       </div>
 
-      {/* Pipeline bar */}
-      <Card>
-        <div className="flex justify-between flex-wrap gap-2 mb-3">
-          <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Pipeline by stage</h2>
-          <span className="text-xs text-slate-500 dark:text-slate-400">
-            Sign-off gates: template, CM review, client copy, QA, client UAT, go-live
-          </span>
-        </div>
-        <div className="flex h-3 rounded-full overflow-hidden gap-0.5">
+      {/* Pipeline: one thin bar, legend underneath */}
+      <Panel className="px-5 py-4">
+        <div className="flex h-2 rounded-full overflow-hidden gap-px">
           {PIPELINE.map((p) => (
-            <div key={p.label} style={{ flex: p.count, backgroundColor: p.color }} />
+            <div key={p.label} style={{ flex: p.count, backgroundColor: p.color }} title={`${p.label}: ${p.count}`} />
           ))}
         </div>
-        <div className="flex flex-wrap gap-4 mt-3 text-xs text-slate-700 dark:text-slate-300">
+        <div className="flex flex-wrap gap-x-5 gap-y-1 mt-3 text-xs text-slate-500 dark:text-slate-400">
           {PIPELINE.map((p) => (
             <span key={p.label} className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: p.color }} />
-              {p.label} {p.count}
+              <span className="size-2 rounded-full" style={{ backgroundColor: p.color }} />
+              {p.label} <span className="tabular-nums text-slate-900 dark:text-white">{p.count}</span>
             </span>
           ))}
         </div>
-      </Card>
+      </Panel>
 
-      {/* Sections + sidebar */}
-      <div className="flex flex-wrap gap-5 items-start">
-        {/* Sections table */}
-        <div className="flex-[999_1_560px] min-w-0 overflow-x-auto">
-          <table className="w-full min-w-[560px] bg-white dark:bg-slate-900 border border-black/[0.06] dark:border-white/[0.08] rounded-2xl text-sm overflow-hidden" style={{ borderCollapse: "separate", borderSpacing: 0 }}>
+      <div className="grid lg:grid-cols-[1fr_340px] gap-6 items-start">
+        {/* Sections */}
+        <Panel className="overflow-hidden">
+          <PanelHeader title="Sections" right={<span className="text-xs text-slate-400">{SECTIONS.length + 6} sections</span>} />
+          <table className="w-full text-[13px]">
             <thead>
-              <tr>
-                <th className="w-[28%] text-left px-4 py-3 bg-slate-50 dark:bg-slate-800/60 border-b border-black/[0.06] dark:border-white/[0.08] text-slate-500 dark:text-slate-400 font-semibold text-xs">Section</th>
-                <th className="w-[10%] text-right px-4 py-3 bg-slate-50 dark:bg-slate-800/60 border-b border-black/[0.06] dark:border-white/[0.08] text-slate-500 dark:text-slate-400 font-semibold text-xs">Pages</th>
-                <th className="w-[30%] text-left px-4 py-3 bg-slate-50 dark:bg-slate-800/60 border-b border-black/[0.06] dark:border-white/[0.08] text-slate-500 dark:text-slate-400 font-semibold text-xs">Progress</th>
-                <th className="w-[16%] text-left px-4 py-3 bg-slate-50 dark:bg-slate-800/60 border-b border-black/[0.06] dark:border-white/[0.08] text-slate-500 dark:text-slate-400 font-semibold text-xs">Status</th>
-                <th className="w-[16%] text-left px-4 py-3 bg-slate-50 dark:bg-slate-800/60 border-b border-black/[0.06] dark:border-white/[0.08] text-slate-500 dark:text-slate-400 font-semibold text-xs">Owner</th>
+              <tr className="text-left text-xs text-slate-400 dark:text-slate-500">
+                <th className="font-normal px-5 py-2.5">Name</th>
+                <th className="font-normal px-3 py-2.5 text-right">Pages</th>
+                <th className="font-normal px-3 py-2.5 w-[22%]">Progress</th>
+                <th className="font-normal px-3 py-2.5">Status</th>
+                <th className="font-normal px-5 py-2.5">Owner</th>
               </tr>
             </thead>
             <tbody>
               {SECTIONS.map((s) => (
-                <tr key={s.name} className="border-b border-slate-100 dark:border-slate-800/50">
-                  <th className="text-left px-4 py-3 font-semibold text-slate-900 dark:text-white">{s.name}</th>
-                  <td className="text-right px-4 py-3 tabular-nums text-slate-900 dark:text-white">{s.pages}</td>
-                  <td className="px-4 py-3">
-                    <div className="h-1.5 rounded-full bg-indigo-100 dark:bg-indigo-950/40">
-                      <div
-                        className={`h-1.5 rounded-full ${s.pct === 100 ? "bg-emerald-500" : "bg-indigo-600"}`}
-                        style={{ width: `${s.pct}%` }}
-                      />
+                <tr key={s.name} className="border-t border-black/[0.05] dark:border-white/[0.06]">
+                  <td className="px-5 py-3 font-medium text-slate-900 dark:text-white">{s.name}</td>
+                  <td className="px-3 py-3 text-right tabular-nums text-slate-600 dark:text-slate-400">{s.pages}</td>
+                  <td className="px-3 py-3">
+                    <div className="h-1 rounded-full bg-slate-100 dark:bg-slate-800">
+                      <div className="h-1 rounded-full bg-slate-900 dark:bg-white" style={{ width: `${s.pct}%` }} />
                     </div>
                   </td>
-                  <td className="px-4 py-3">
-                    <span className={`whitespace-nowrap text-[11px] px-2 py-0.5 rounded-full font-semibold ${STATUS_COLORS[s.statusColor]}`}>
-                      {s.status}
-                    </span>
+                  <td className="px-3 py-3">
+                    <Status tone={s.statusColor}>{s.status}</Status>
                   </td>
-                  <td className="px-4 py-3 text-slate-600 dark:text-slate-400">{s.owner}</td>
+                  <td className="px-5 py-3 text-slate-500 dark:text-slate-400">{s.owner}</td>
                 </tr>
               ))}
-              <tr>
-                <th className="text-left px-4 py-3 font-normal text-slate-500 dark:text-slate-400">Other sections (6)</th>
-                <td className="text-right px-4 py-3 tabular-nums text-slate-500 dark:text-slate-400">
-                  {KPIS.pagesInScope - SECTIONS.reduce((n, s) => n + s.pages, 0)}
-                </td>
-                <td colSpan={3} className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400">Collapsed. Open the page registry for the full list.</td>
+              <tr className="border-t border-black/[0.05] dark:border-white/[0.06] text-slate-400 dark:text-slate-500">
+                <td className="px-5 py-3">6 more sections</td>
+                <td className="px-3 py-3 text-right tabular-nums">{otherPages}</td>
+                <td colSpan={3} />
               </tr>
             </tbody>
           </table>
-        </div>
+        </Panel>
 
-        {/* Sidebar: Needs attention + builders */}
-        <div className="flex-[1_1_300px] min-w-0 flex flex-col gap-4">
-          <Card>
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-white mb-3">Needs attention</h2>
-            <div className="flex flex-col gap-2">
-              {ALERTS.map((a, i) => (
-                <div key={i} className={`text-[13px] leading-relaxed px-3 py-2.5 rounded-xl ${ALERT_STYLES[a.severity]}`}>
-                  {a.text}
-                </div>
-              ))}
-            </div>
-          </Card>
-
-          <Card>
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-white mb-3">Builders this week</h2>
-            <div className="flex flex-col gap-2">
-              {BUILDERS.map((b) => (
-                <div key={b.name} className="flex justify-between text-sm">
-                  <span className="text-slate-900 dark:text-white">{b.name}</span>
-                  <span className="text-slate-500 dark:text-slate-400 tabular-nums">{b.pages} pages &middot; {b.qaPct}% QA pass</span>
-                </div>
-              ))}
-            </div>
-          </Card>
-
-          {/* Go-live countdown */}
-          <Card className="text-center">
-            <p className="text-xs text-slate-500 dark:text-slate-400 mb-1">Go-live countdown</p>
-            <p className="text-4xl font-semibold text-indigo-600 dark:text-indigo-400 tabular-nums">{COE_PROJECT.daysToLaunch}</p>
-            <p className="text-xs text-slate-500 dark:text-slate-400">days to {COE_PROJECT.goLiveLabel}</p>
-            <button
-              onClick={() => onNavigate("launch")}
-              className="mt-3 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
-            >
-              Open launch center &rarr;
-            </button>
-          </Card>
-        </div>
+        {/* Needs attention */}
+        <Panel>
+          <PanelHeader title="Needs attention" right={<span className="text-xs text-slate-400 tabular-nums">{ALERTS.length}</span>} />
+          <ul>
+            {ALERTS.map((a, i) => {
+              const t = ALERT_TARGET[i] ?? { tab: "overview" as TabId, action: "Open" }
+              return (
+                <li key={i} className="border-t first:border-t-0 border-black/[0.05] dark:border-white/[0.06]">
+                  <button
+                    onClick={() => onNavigate(t.tab)}
+                    className="w-full text-left flex gap-3 px-5 py-3.5 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition group"
+                  >
+                    <span className={`mt-1.5 size-1.5 rounded-full shrink-0 ${a.severity === "red" ? "bg-red-500" : a.severity === "amber" ? "bg-amber-500" : "bg-slate-300"}`} />
+                    <span className="flex-1 min-w-0">
+                      <span className="block text-[13px] leading-snug text-slate-700 dark:text-slate-300">{a.text}</span>
+                      <span className="mt-1 inline-flex items-center gap-0.5 text-xs font-medium text-indigo-600 dark:text-indigo-400">
+                        {t.action} <ChevronRight size={12} />
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        </Panel>
       </div>
     </div>
   )

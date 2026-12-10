@@ -6,7 +6,9 @@ import { NURSING_DRAFT, type DegreeContent } from "./coe-template/nursingContent
 import { FIELDS, SECTIONS, getText, setText, loadSnapshot, saveSnapshot, clearSnapshot, type FieldDef, type Stage } from "./coe-template/fields"
 import { runChecks, highlightMap, RULES, type Issue } from "./coe-template/checks"
 
-type TabId = "process" | "overview" | "editor" | "client" | "queue" | "rulebook" | "qa" | "launch"
+import { ViewHeader, Status, Btn, type TabId, type Tone } from "./ui"
+
+const STAGE_TONE: Record<Stage, Tone> = { draft: "blue", cm: "blue", client: "amber", approved: "green" }
 
 const DESIGN_WIDTH = 1280
 const EMPTY = new Map<string, string[]>()
@@ -156,85 +158,58 @@ export function CopyEditor({
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      {/* Editor header bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 border border-black/[0.06] dark:border-white/[0.08] rounded-2xl px-4 py-3">
-        <div className="flex items-center gap-2 flex-wrap min-w-0">
-          <span className="text-xs text-slate-500 dark:text-slate-400">Coe College &middot; Academic Programs</span>
-          <span className="text-slate-300 dark:text-slate-600">/</span>
-          <h2 className="text-sm font-semibold text-slate-900 dark:text-white truncate">{NURSING_PAGE.title} (BSN)</h2>
-          <span className={`text-[11px] px-2 py-0.5 rounded-full font-semibold ${meta.pillCls}`}>{meta.pill}</span>
-          <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 font-semibold">Demo</span>
-        </div>
-        <div className="flex gap-2 flex-wrap">
-          {(edited || stage !== "draft") && (
-            <button
-              onClick={reset}
-              className="flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
-            >
-              <RotateCcw size={13} /> Reset demo
-            </button>
-          )}
-          <button
-            onClick={() => setChecksOpen((v) => !v)}
-            aria-expanded={checksOpen}
-            className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg border transition ${
-              checksOpen
-                ? "border-indigo-300 bg-indigo-50 text-indigo-700 dark:border-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300"
-                : "border-black/[0.06] dark:border-white/[0.08] text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800"
-            }`}
-          >
-            <ClipboardCheck size={14} />
-            Checks
-            <span
-              className={`tabular-nums text-[11px] px-1.5 py-px rounded-full ${
-                errors.length
-                  ? "bg-red-100 text-red-800 dark:bg-red-900/50 dark:text-red-200"
-                  : issues.length
-                    ? "bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200"
-                    : "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200"
-              }`}
-            >
-              {issues.length ? `${issues.length} to fix` : "All pass"}
-            </span>
-          </button>
-          <button
-            onClick={() => copyToClipboard(toCleanHtml(content), "Clean HTML")}
-            className="text-xs font-semibold px-3 py-2 rounded-lg border border-black/[0.06] dark:border-white/[0.08] text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 transition"
-          >
-            Copy clean HTML
-          </button>
-          {meta.action ? (
-            <button onClick={advance} className="text-xs font-semibold px-3 py-2 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 transition">
-              {meta.action}
-            </button>
-          ) : (
-            <button onClick={() => onNavigate("queue")} className="text-xs font-semibold px-3 py-2 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition">
-              Open build queue
-            </button>
-          )}
-        </div>
-      </div>
+    <div className="flex flex-col">
+      <ViewHeader
+        title={`${NURSING_PAGE.title} (BSN)`}
+        meta={
+          <span className="inline-flex items-center gap-3 flex-wrap">
+            <span>Academic Programs &middot; Degree Detail template</span>
+            <Status tone={STAGE_TONE[stage]}>{meta.pill}</Status>
+          </span>
+        }
+        actions={
+          <>
+            {(edited || stage !== "draft") && (
+              <Btn kind="ghost" onClick={reset}>
+                <RotateCcw size={13} /> Reset demo
+              </Btn>
+            )}
+            <Btn onClick={() => copyToClipboard(toCleanHtml(content), "Clean HTML")}>Copy HTML</Btn>
+            <Btn onClick={() => setChecksOpen((v) => !v)} aria-expanded={checksOpen} className={checksOpen ? "!border-indigo-300 !bg-indigo-50 dark:!bg-indigo-950/40" : ""}>
+              <ClipboardCheck size={14} />
+              Checks
+              <span className={`tabular-nums text-xs ${errors.length ? "text-red-600" : issues.length ? "text-amber-600" : "text-emerald-600"}`}>
+                {issues.length || "✓"}
+              </span>
+            </Btn>
+            {meta.action ? (
+              <Btn kind="primary" onClick={advance}>{meta.action}</Btn>
+            ) : (
+              <Btn kind="primary" onClick={() => onNavigate("queue")}>Open build</Btn>
+            )}
+          </>
+        }
+      />
 
       <div className="flex gap-4 items-start">
         {/* Fields */}
-        <div className="w-[340px] shrink-0 bg-white dark:bg-slate-900 border border-black/[0.06] dark:border-white/[0.08] rounded-2xl overflow-hidden">
+        <div className="w-[320px] shrink-0 bg-white dark:bg-slate-900 border border-black/[0.07] dark:border-white/[0.08] rounded-xl overflow-hidden">
           <div className="px-4 py-3 border-b border-black/[0.06] dark:border-white/[0.08]">
             <div className="flex justify-between items-center">
               <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Fields</h3>
-              <span className="text-[11px] text-slate-500 dark:text-slate-400">Template: Degree Detail</span>
+              
             </div>
             {meta.locked ? (
               <p className="mt-2 flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
                 <Lock size={11} /> {stage === "client" ? "Locked while the client reviews." : "Approved copy is locked."}
               </p>
             ) : (
-              <p className="mt-2 text-[11px] leading-relaxed text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/40 rounded-lg px-2.5 py-1.5">
-                Edit any field and the page updates as you type. Try “Admissions”, “50%” or a lowercase heading, then open Checks.
+              <p className="mt-1.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                Type in any field to update the page. Try “Admissions” or “50%”, then open Checks.
               </p>
             )}
           </div>
-          <div className="overflow-y-auto h-[calc(100vh-330px)] min-h-[530px] px-4 py-3 flex flex-col gap-5">
+          <div className="overflow-y-auto h-[calc(100vh-260px)] min-h-[480px] px-4 py-3 flex flex-col gap-5">
             {SECTIONS.map((s) => (
               <section key={s.id} className="flex flex-col gap-3">
                 <button
@@ -265,7 +240,7 @@ export function CopyEditor({
         </div>
 
         {/* Live preview at true design size, scaled to fit */}
-        <div className="flex-1 min-w-0 bg-white dark:bg-slate-900 border border-black/[0.06] dark:border-white/[0.08] rounded-2xl overflow-hidden shadow-sm">
+        <div className="flex-1 min-w-0 bg-white dark:bg-slate-900 border border-black/[0.07] dark:border-white/[0.08] rounded-xl overflow-hidden">
           <div className="flex items-center gap-3 px-3 py-2 border-b border-black/[0.06] dark:border-white/[0.08] bg-slate-50 dark:bg-slate-800/60">
             <div className="flex gap-1.5" aria-hidden>
               <span className="size-2.5 rounded-full bg-slate-300 dark:bg-slate-600" />
@@ -280,7 +255,7 @@ export function CopyEditor({
               Figma: Degree Detail &middot; 1280px at {Math.round(scale * 100)}%
             </span>
           </div>
-          <div ref={scrollRef} className="relative overflow-y-auto overflow-x-hidden h-[calc(100vh-300px)] min-h-[560px] bg-white">
+          <div ref={scrollRef} className="relative overflow-y-auto overflow-x-hidden h-[calc(100vh-200px)] min-h-[540px] bg-white">
             <ScaledPage onScale={setScale}>
               <CoeDegreeTemplate content={content} highlights={highlights} />
             </ScaledPage>

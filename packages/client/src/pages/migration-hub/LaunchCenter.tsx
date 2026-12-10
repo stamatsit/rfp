@@ -1,163 +1,124 @@
 import { useState } from "react"
+import { ChevronDown, Check, Download } from "lucide-react"
 import { LAUNCH_CHECKLIST, REDIRECT_PREVIEW, LAUNCH_SIGNOFFS, COE_PROJECT } from "./mockData"
+import { Panel, PanelHeader, ViewHeader, Status, Btn } from "./ui"
 
-function Card({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+// Pattern: Squarespace grouped setup checklist (collapsible groups with their own progress) beside one go-live card.
+
+type ChecklistItem = { text: string; done: boolean; warning?: boolean }
+
+function Group({ title, items, defaultOpen }: { title: string; items: ChecklistItem[]; defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(!!defaultOpen)
+  const [done, setDone] = useState<Set<number>>(() => new Set(items.flatMap((it, i) => (it.done ? [i] : []))))
+  const toggle = (i: number) =>
+    setDone((prev) => {
+      const next = new Set(prev)
+      if (next.has(i)) next.delete(i)
+      else next.add(i)
+      return next
+    })
+
   return (
-    <div className={`bg-white dark:bg-slate-900 border border-black/[0.06] dark:border-white/[0.08] rounded-2xl ${className}`}>
-      {children}
+    <div className="border-t first:border-t-0 border-black/[0.05] dark:border-white/[0.06]">
+      <button onClick={() => setOpen((v) => !v)} aria-expanded={open} className="w-full flex items-center gap-3 px-5 py-3.5 text-left">
+        <ChevronDown size={15} className={`text-slate-400 transition ${open ? "" : "-rotate-90"}`} />
+        <span className="flex-1 text-[13px] font-medium text-slate-900 dark:text-white">{title}</span>
+        <span className="text-xs tabular-nums text-slate-400">
+          {done.size} / {items.length}
+        </span>
+        <span className="w-16 h-1 rounded-full bg-slate-100 dark:bg-slate-800">
+          <span className="block h-1 rounded-full bg-slate-900 dark:bg-white" style={{ width: `${(done.size / items.length) * 100}%` }} />
+        </span>
+      </button>
+      {open && (
+        <ul className="pb-2">
+          {items.map((it, i) => {
+            const isDone = done.has(i)
+            return (
+              <li key={it.text}>
+                <button onClick={() => toggle(i)} className="w-full flex items-center gap-3 pl-12 pr-5 py-2 text-left text-[13px] hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                  <span
+                    className={`size-4 rounded-full border flex items-center justify-center shrink-0 ${
+                      isDone ? "bg-slate-900 border-slate-900 dark:bg-white dark:border-white" : "border-slate-300 dark:border-slate-600"
+                    }`}
+                  >
+                    {isDone && <Check size={10} strokeWidth={3} className="text-white dark:text-slate-900" />}
+                  </span>
+                  <span className={isDone ? "text-slate-400 line-through" : "text-slate-700 dark:text-slate-300"}>{it.text}</span>
+                  {it.warning && !isDone && <Status tone="amber" className="ml-auto !text-xs">Needs attention</Status>}
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
     </div>
   )
 }
 
-type ChecklistItem = { text: string; done: boolean; warning?: boolean }
-
-function CheckColumn({ title, items }: { title: string; items: ChecklistItem[] }) {
-  const [checked, setChecked] = useState<Set<number>>(() => new Set(items.map((it, i) => (it.done ? i : -1)).filter((i) => i >= 0)))
-
-  const toggle = (idx: number) => {
-    setChecked((prev) => {
-      const next = new Set(prev)
-      if (next.has(idx)) next.delete(idx)
-      else next.add(idx)
-      return next
-    })
-  }
-
-  return (
-    <Card className="p-4 flex flex-col gap-2.5">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.06em] text-slate-500 dark:text-slate-400">{title}</p>
-      {items.map((it, i) => {
-        const isDone = checked.has(i)
-        return (
-          <button
-            key={it.text}
-            onClick={() => toggle(i)}
-            className="flex gap-2 text-left text-xs text-slate-700 dark:text-slate-300 leading-relaxed group"
-          >
-            <span className={`font-bold flex-none ${isDone ? "text-emerald-600 dark:text-emerald-400" : it.warning ? "text-amber-600 dark:text-amber-400" : "text-slate-300 dark:text-slate-600"}`}>
-              {isDone ? "✓" : it.warning ? "!" : "○"}
-            </span>
-            <span className={isDone ? "line-through text-slate-400 dark:text-slate-500" : ""}>{it.text}</span>
-          </button>
-        )
-      })}
-    </Card>
-  )
-}
-
 export function LaunchCenter() {
-  const allItems = [
-    ...LAUNCH_CHECKLIST.sixWeeks,
-    ...LAUNCH_CHECKLIST.twoThreeWeeks,
-    ...LAUNCH_CHECKLIST.dayOf,
-    ...LAUNCH_CHECKLIST.after,
-  ]
-  const doneCount = allItems.filter((i) => i.done).length
-  const totalCount = allItems.length
-  const pct = Math.round((doneCount / totalCount) * 100)
+  const all = Object.values(LAUNCH_CHECKLIST).flat()
+  const pct = Math.round((all.filter((i) => i.done).length / all.length) * 100)
+  const blocked = LAUNCH_SIGNOFFS.filter((s) => !s.done).length
 
   return (
-    <div className="flex flex-col gap-5">
-      {/* Header */}
-      <div className="flex flex-wrap justify-between items-center gap-3">
-        <div>
-          <p className="text-xs text-slate-500 dark:text-slate-400">Go-live checklist &middot; Coe College</p>
-          <h2 className="text-xl font-semibold text-slate-900 dark:text-white mt-0.5">Launch center</h2>
-        </div>
-        <Card className="px-4 py-2.5 flex items-center gap-3">
-          <span className="text-2xl font-semibold text-indigo-600 dark:text-indigo-400 tabular-nums">{pct}%</span>
-          <div className="text-xs text-slate-500 dark:text-slate-400 leading-tight">
-            launch ready<br />{COE_PROJECT.goLiveLabel}
-          </div>
-        </Card>
-      </div>
+    <div>
+      <ViewHeader title="Launch" meta={`Go-live ${COE_PROJECT.goLiveLabel} · ${COE_PROJECT.daysToLaunch} days`} />
 
-      {/* Checklist columns */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <CheckColumn title="6 weeks out" items={LAUNCH_CHECKLIST.sixWeeks} />
-        <CheckColumn title="2 to 3 weeks out" items={LAUNCH_CHECKLIST.twoThreeWeeks} />
-        <CheckColumn title={`Day of go-live (${COE_PROJECT.goLiveLabel})`} items={LAUNCH_CHECKLIST.dayOf} />
-        <CheckColumn title="After launch" items={LAUNCH_CHECKLIST.after} />
-      </div>
+      <div className="grid lg:grid-cols-[1fr_320px] gap-6 items-start">
+        <div className="flex flex-col gap-6 min-w-0">
+          <Panel>
+            <PanelHeader title="Checklist" />
+            <Group title="6 weeks out" items={LAUNCH_CHECKLIST.sixWeeks} />
+            <Group title="2 to 3 weeks out" items={LAUNCH_CHECKLIST.twoThreeWeeks} defaultOpen />
+            <Group title={`Day of go-live, ${COE_PROJECT.goLiveLabel}`} items={LAUNCH_CHECKLIST.dayOf} defaultOpen />
+            <Group title="After launch" items={LAUNCH_CHECKLIST.after} />
+          </Panel>
 
-      <div className="flex flex-wrap gap-5 items-start">
-        {/* Redirect file */}
-        <Card className="flex-[999_1_480px] min-w-0 p-4">
-          <div className="flex justify-between items-center flex-wrap gap-2 mb-3">
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Redirect file</h3>
-            <span className="text-xs text-slate-500 dark:text-slate-400">Built from the page registry</span>
-          </div>
-
-          <div className="grid grid-cols-3 gap-3 mb-3">
-            <div className="bg-slate-50 dark:bg-slate-800 rounded-xl p-3">
-              <p className="text-xl font-semibold text-slate-900 dark:text-white tabular-nums">312</p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">redirects generated</p>
-            </div>
-            <div className="bg-slate-50 dark:bg-slate-800 rounded-xl p-3">
-              <p className="text-xl font-semibold text-slate-900 dark:text-white tabular-nums">64</p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">archived to parent</p>
-            </div>
-            <div className="bg-amber-50 dark:bg-amber-950/40 rounded-xl p-3">
-              <p className="text-xl font-semibold text-amber-700 dark:text-amber-300 tabular-nums">2</p>
-              <p className="text-[11px] text-amber-600 dark:text-amber-400">need a target</p>
-            </div>
-          </div>
-
-          {/* Code preview */}
-          <div className="bg-slate-900 dark:bg-slate-800 text-slate-200 rounded-xl p-3 text-xs font-mono leading-loose overflow-x-auto">
-            {REDIRECT_PREVIEW.map((r) => (
-              <div key={r.from}>
-                {r.warning ? (
-                  <span className="text-amber-400">{r.from} &rarr; {r.to}</span>
-                ) : (
-                  <span>{r.from} &rarr; {r.to}</span>
-                )}
+          <Panel>
+            <PanelHeader
+              title="Redirects"
+              right={<span className="text-xs text-slate-500 dark:text-slate-400">312 generated &middot; 64 to parent &middot; <span className="text-amber-600 dark:text-amber-400">2 need a target</span></span>}
+            />
+            <div className="px-5 py-4">
+              <div className="rounded-lg bg-slate-50 dark:bg-slate-800/60 px-4 py-3 text-xs font-mono leading-loose text-slate-600 dark:text-slate-300 overflow-x-auto">
+                {REDIRECT_PREVIEW.map((r) => (
+                  <div key={r.from} className={r.warning ? "text-amber-600 dark:text-amber-400" : ""}>
+                    {r.from} &rarr; {r.to}
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-
-          <div className="flex gap-2 flex-wrap mt-3">
-            <button className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 transition">
-              Export CSV
-            </button>
-            <button className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-black/[0.06] dark:border-white/[0.08] text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 transition">
-              Export .htaccess
-            </button>
-            <button className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-black/[0.06] dark:border-white/[0.08] text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 transition">
-              Export nginx
-            </button>
-          </div>
-        </Card>
-
-        {/* Sign-offs + handoff */}
-        <div className="flex-[1_1_300px] min-w-0 flex flex-col gap-4">
-          <Card className="p-4">
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-white mb-3">Sign-offs</h3>
-            <div className="flex flex-col gap-2">
-              {LAUNCH_SIGNOFFS.map((s) => (
-                <div key={s.label} className="flex justify-between text-xs">
-                  <span className="text-slate-700 dark:text-slate-300">{s.label}</span>
-                  <span className={`font-semibold ${s.done ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}`}>
-                    {s.value}
-                  </span>
-                </div>
-              ))}
+              <div className="flex gap-2 flex-wrap mt-3">
+                {["CSV", ".htaccess", "nginx"].map((f) => (
+                  <Btn key={f}>
+                    <Download size={13} /> {f}
+                  </Btn>
+                ))}
+              </div>
             </div>
-            <button
-              disabled
-              className="mt-3 w-full text-sm font-semibold py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 cursor-not-allowed"
-            >
-              Approve go-live (blocked by 2 gates)
-            </button>
-          </Card>
-
-          <Card className="p-4">
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-white mb-2">Handoff to client</h3>
-            <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-              Training library: 4 recordings with transcripts, Modern Campus how-to guides, rulebook export. Client editors get the Training Coach agent.
-            </p>
-          </Card>
+          </Panel>
         </div>
+
+        {/* Go-live card */}
+        <Panel className="px-5 py-5">
+          <p className="text-xs text-slate-500 dark:text-slate-400">Launch ready</p>
+          <p className="text-3xl font-semibold text-slate-900 dark:text-white tabular-nums mt-1">{pct}%</p>
+          <ul className="flex flex-col gap-2.5 mt-5">
+            {LAUNCH_SIGNOFFS.map((s) => (
+              <li key={s.label} className="flex justify-between gap-3 text-[13px]">
+                <Status tone={s.done ? "green" : "amber"}>{s.label}</Status>
+                <span className="text-slate-500 dark:text-slate-400 tabular-nums">{s.value}</span>
+              </li>
+            ))}
+          </ul>
+          <Btn kind="primary" disabled className="w-full mt-5 py-2">
+            Approve go-live
+          </Btn>
+          <p className="text-xs text-slate-400 mt-2 text-center">Blocked by {blocked} sign-offs</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-5 pt-4 border-t border-black/[0.06] dark:border-white/[0.08] leading-relaxed">
+            Handoff: 4 training recordings, Modern Campus guides and the rulebook export go to the client at launch.
+          </p>
+        </Panel>
       </div>
     </div>
   )
