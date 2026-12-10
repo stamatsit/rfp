@@ -45,7 +45,16 @@ staff get the Image Toolkit at https://ai.stamats.com/portal and nothing else.
   client's library with the client's presets, through
   `/api/portal/admin/clients/:id/images|presets`. Unsaved work there is kept
   per client so nothing carries between clients.
-- **AI Enhance is on for clients** (Replicate: upscale 2x/4x, denoise,
+- **Per-client limits** (migration 016, columns on `portal_client_settings`):
+  `enhance_enabled`, `help_enabled` and `formats` (NULL means all). The
+  toolkit hides what is off and the server refuses it too (enhance, help,
+  and saving an export in another format). Staff in the workspace are never
+  limited. **Coe: WebP only, AI Enhance off, help button off** (Eric,
+  2026-12-10). Change with SQL, for example
+  `update portal_client_settings set enhance_enabled = true where client_id = '...'`.
+- **Staff shortcut**: a Stamats user signed into the main app who opens
+  `/portal`, `/portal/login` or `/portal/signup` lands on the client list.
+- **AI Enhance is on by default** (Replicate: upscale 2x/4x, denoise,
   deblur, retouch). Low-light stays hidden: it hung on 11/17. Upscale output
   lands around 2048 px on the long side by design (`useUpscaler.ts`).
 
