@@ -1954,7 +1954,7 @@ export function ImageConverter() {
                 Image Toolkit
               </h1>
               <p className="text-[13px] text-slate-500 dark:text-slate-400">
-                Convert, crop, enhance, erase &amp; remove backgrounds
+                {enhanceAllowed ? "Convert, crop, enhance, erase & remove backgrounds" : "Convert, crop, erase & remove backgrounds"}
               </p>
             </div>
             {!isPortal && (
