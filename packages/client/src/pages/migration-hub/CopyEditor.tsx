@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { Monitor, Smartphone } from "lucide-react"
-import { NURSING_PAGE, NURSING_FIELDS, CHECKS, COE_BRAND } from "./mockData"
+import { NURSING_PAGE, NURSING_FIELDS, CHECKS, COE_BRAND, NURSING_CLEAN_HTML } from "./mockData"
 
 function Card({ children, className = "" }: { children: React.ReactNode; className?: string }) {
   return (
@@ -43,7 +43,7 @@ export function CopyEditor({ copyToClipboard }: { copyToClipboard: (text: string
         </div>
         <div className="flex gap-2">
           <button
-            onClick={() => copyToClipboard("<p>Sample clean HTML output</p>", "Clean HTML")}
+            onClick={() => copyToClipboard(NURSING_CLEAN_HTML, "Clean HTML")}
             className="text-xs font-semibold px-3 py-2 rounded-lg border border-black/[0.06] dark:border-white/[0.08] text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 transition"
           >
             Copy clean HTML

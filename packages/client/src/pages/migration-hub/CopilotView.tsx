@@ -1,11 +1,24 @@
 import { useState } from "react"
 import { Send } from "lucide-react"
-import { NURSING_FIELDS, COE_BRAND } from "./mockData"
+import { NURSING_FIELDS, COE_BRAND, NURSING_CLEAN_HTML, CHECKS } from "./mockData"
+
+const FIXED_META =
+  "Explore the Nursing program at Coe College. Earn your BSN with hands-on clinical experience, faculty mentorship and 100 percent job placement in 9 months."
 
 type TabId = "process" | "overview" | "editor" | "copilot" | "client" | "queue" | "rulebook" | "qa" | "launch"
 
-export function CopilotView({ onNavigate }: { onNavigate: (tab: TabId) => void }) {
+export function CopilotView({
+  onNavigate,
+  copyToClipboard,
+  notify,
+}: {
+  onNavigate: (tab: TabId) => void
+  copyToClipboard: (text: string, label: string) => void
+  notify: (msg: string) => void
+}) {
   const [activeTab, setActiveTab] = useState<"preview" | "fields" | "checks">("preview")
+  const [fixed, setFixed] = useState(false)
+  const openChecks = CHECKS.failing.length - (fixed ? 2 : 0)
 
   return (
     <div className="flex flex-wrap gap-4 items-stretch min-h-[700px]">
@@ -54,7 +67,7 @@ export function CopilotView({ onNavigate }: { onNavigate: (tab: TabId) => void }
             <span className="flex-none w-7 h-7 rounded-lg bg-indigo-500" />
             <div className="flex flex-col gap-3 min-w-0 flex-1">
               <p className="text-sm leading-relaxed text-slate-900 dark:text-white">
-                I loaded <b>coe-degree-nursing-bsn-draft-v3.docx</b> into Degree page v2. Two things need you: the meta description is 6 characters over, and the italic emphasis is on the wrong word.
+                I loaded <b>coe-degree-nursing-bsn-draft-v3.docx</b> into Degree page v2. {CHECKS.failing.length} checks need attention. Two block review: the meta description is 21 characters over, and the italic emphasis is on the key noun instead of a small word.
               </p>
 
               {/* Embedded editor widget */}
@@ -72,7 +85,7 @@ export function CopilotView({ onNavigate }: { onNavigate: (tab: TabId) => void }
                             : "text-slate-500 dark:text-slate-400"
                         }`}
                       >
-                        {t === "checks" ? "Checks (2)" : t.charAt(0).toUpperCase() + t.slice(1)}
+                        {t === "checks" ? `Checks (${openChecks})` : t.charAt(0).toUpperCase() + t.slice(1)}
                       </button>
                     ))}
                   </div>
@@ -83,21 +96,28 @@ export function CopilotView({ onNavigate }: { onNavigate: (tab: TabId) => void }
                 <div className="flex flex-wrap">
                   {/* Preview */}
                   <div className="flex-[999_1_360px] min-w-0 p-3.5">
-                    {activeTab === "preview" && <CopilotPreview />}
-                    {activeTab === "fields" && <CopilotFields />}
-                    {activeTab === "checks" && <CopilotChecks />}
+                    {activeTab === "preview" && <CopilotPreview fixed={fixed} />}
+                    {activeTab === "fields" && <CopilotFields fixed={fixed} />}
+                    {activeTab === "checks" && <CopilotChecks fixed={fixed} remaining={openChecks} />}
                   </div>
                 </div>
 
                 {/* Widget actions */}
                 <div className="flex flex-wrap gap-2 px-3.5 py-2.5 border-t border-black/[0.06] dark:border-white/[0.08] bg-slate-50 dark:bg-slate-800/60">
-                  <button className="text-[11px] font-semibold px-3 py-1.5 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 transition">
-                    Apply both fixes
+                  <button
+                    onClick={() => {
+                      setFixed(true)
+                      notify("2 fixes applied to draft v3")
+                    }}
+                    disabled={fixed}
+                    className="text-[11px] font-semibold px-3 py-1.5 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:bg-emerald-600 disabled:cursor-default transition"
+                  >
+                    {fixed ? "Fixes applied" : "Apply both fixes"}
                   </button>
-                  <button className="text-[11px] font-semibold px-3 py-1.5 rounded-lg border border-black/[0.06] dark:border-white/[0.08] text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 transition">
+                  <button className="text-[11px] font-semibold px-3 py-1.5 rounded-lg border border-black/[0.06] dark:border-white/[0.08] text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 transition" onClick={() => copyToClipboard(NURSING_CLEAN_HTML, "Clean HTML")}>
                     Copy clean HTML
                   </button>
-                  <button className="text-[11px] font-semibold px-3 py-1.5 rounded-lg border border-black/[0.06] dark:border-white/[0.08] text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 transition">
+                  <button className="text-[11px] font-semibold px-3 py-1.5 rounded-lg border border-black/[0.06] dark:border-white/[0.08] text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 transition" onClick={() => notify("Saved to coe-degree-nursing-bsn-draft-v3.docx in SharePoint")}>
                     Save back to Word
                   </button>
                   <button
@@ -148,7 +168,7 @@ export function CopilotView({ onNavigate }: { onNavigate: (tab: TabId) => void }
 
 // ── Copilot widget sub-views ────────────────────────────────────────────────
 
-function CopilotPreview() {
+function CopilotPreview({ fixed }: { fixed: boolean }) {
   const f = NURSING_FIELDS
   return (
     <div className="border border-black/[0.06] dark:border-white/[0.08] rounded-xl overflow-hidden">
@@ -165,11 +185,26 @@ function CopilotPreview() {
             lineHeight: 1.1,
           }}
         >
-          Become{" "}
-          <span style={{ fontFamily: COE_BRAND.italicAccentFont, fontStyle: "italic", fontSize: 26, color: COE_BRAND.accessibleGold }}>
-            a
-          </span>{" "}
-          Nursing Leader
+          {fixed ? (
+            <>
+              Become{" "}
+              <span style={{ fontFamily: COE_BRAND.italicAccentFont, fontStyle: "italic", fontSize: 26, color: COE_BRAND.accessibleGold }}>
+                a
+              </span>{" "}
+              Nursing Leader
+            </>
+          ) : (
+            <>
+              Become{" "}
+              <span
+                style={{ fontFamily: COE_BRAND.italicAccentFont, fontStyle: "italic", fontSize: 26, color: COE_BRAND.accessibleGold }}
+                className="outline outline-1 outline-dashed outline-offset-2 outline-amber-300"
+              >
+                Nursing
+              </span>{" "}
+              Leader
+            </>
+          )}
         </h2>
         <div className="flex gap-1.5 mt-2 flex-wrap">
           <span className="text-[10px] px-2 py-0.5 rounded bg-white/10">{f.eyebrow.value}</span>
@@ -191,18 +226,20 @@ function CopilotPreview() {
   )
 }
 
-function CopilotFields() {
+function CopilotFields({ fixed }: { fixed: boolean }) {
   const f = NURSING_FIELDS
   return (
     <div className="flex flex-col gap-2 text-xs">
       <div className="p-2 rounded-lg bg-slate-50 dark:bg-slate-800">
         <span className="text-slate-500 dark:text-slate-400">Meta description</span>
-        <p className="text-slate-900 dark:text-white mt-0.5">{f.metaDescription.value.slice(0, 80)}...</p>
-        <span className="text-red-600 dark:text-red-400 text-[10px] font-semibold">{f.metaDescription.charCount} / {f.metaDescription.maxChars}</span>
+        <p className="text-slate-900 dark:text-white mt-0.5">{(fixed ? FIXED_META : f.metaDescription.value).slice(0, 80)}...</p>
+        <span className={`${fixed ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"} text-[10px] font-semibold`}>
+          {fixed ? FIXED_META.length : f.metaDescription.charCount} / {f.metaDescription.maxChars}
+        </span>
       </div>
       <div className="p-2 rounded-lg bg-slate-50 dark:bg-slate-800">
         <span className="text-slate-500 dark:text-slate-400">H1</span>
-        <p className="text-slate-900 dark:text-white mt-0.5">{f.h1.value}</p>
+        <p className="text-slate-900 dark:text-white mt-0.5">{fixed ? "Become *a* Nursing Leader" : f.h1.value}</p>
       </div>
       <div className="p-2 rounded-lg bg-slate-50 dark:bg-slate-800">
         <span className="text-slate-500 dark:text-slate-400">Button</span>
@@ -212,17 +249,26 @@ function CopilotFields() {
   )
 }
 
-function CopilotChecks() {
+function CopilotChecks({ fixed, remaining }: { fixed: boolean; remaining: number }) {
   return (
     <div className="flex flex-col gap-2">
+      {fixed && (
+        <div className="text-[12px] leading-relaxed px-2.5 py-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200">
+          <b>Fixed:</b> meta description is {FIXED_META.length} / 155, and the italic is on "a".
+        </div>
+      )}
+      {!fixed && (
+        <>
       <div className="text-[12px] leading-relaxed px-2.5 py-2 rounded-lg bg-red-50 dark:bg-red-950/40 text-red-800 dark:text-red-200">
-        <b>Meta 161 / 155.</b> Drop "within nine months of graduation" or shorten to "within 9 months"?
+        <b>Meta 176 / 155.</b> Shorten "within nine months of graduation" to "in 9 months"?
       </div>
       <div className="text-[12px] leading-relaxed px-2.5 py-2 rounded-lg bg-red-50 dark:bg-red-950/40 text-red-800 dark:text-red-200">
         <b>Italic rule:</b> "Nursing" is a key noun. Use a function word like "a" or "the" instead.
       </div>
+        </>
+      )}
       <div className="text-[12px] leading-relaxed px-2.5 py-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200">
-        {NURSING_FIELDS.accordion.items.length + 4} checks pass, 2 style issues
+        {CHECKS.passing.length} checks pass. {remaining} more need attention in the full editor.
       </div>
     </div>
   )

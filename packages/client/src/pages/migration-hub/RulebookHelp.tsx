@@ -1,5 +1,21 @@
 import { useState } from "react"
-import { RULEBOOK_RULES, RULEBOOK_OPEN_QUESTIONS, RULEBOOK_RECENT_DECISIONS } from "./mockData"
+import { RULEBOOK_RULES, RULEBOOK_OPEN_QUESTIONS, RULEBOOK_RECENT_DECISIONS, COE_BRAND, splitItalics } from "./mockData"
+
+function Italicized({ text }: { text: string }) {
+  return (
+    <>
+      {splitItalics(text).map((p, i) =>
+        p.italic ? (
+          <em key={i} style={{ fontFamily: COE_BRAND.italicAccentFont }} className="text-[13px]">
+            {p.text}
+          </em>
+        ) : (
+          <span key={i}>{p.text}</span>
+        ),
+      )}
+    </>
+  )
+}
 
 function Card({ children, className = "" }: { children: React.ReactNode; className?: string }) {
   return (
@@ -132,10 +148,10 @@ export function RulebookHelp() {
             {selectedRule.example && (
               <div className="flex flex-col gap-1.5 text-xs">
                 <div className="px-2.5 py-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200">
-                  <b>Use:</b> {selectedRule.example.good}
+                  <b>Use:</b> <Italicized text={selectedRule.example.good} />
                 </div>
                 <div className="px-2.5 py-2 rounded-lg bg-red-50 dark:bg-red-950/40 text-red-800 dark:text-red-200">
-                  <b>Not:</b> {selectedRule.example.bad}
+                  <b>Not:</b> <Italicized text={selectedRule.example.bad} />
                 </div>
               </div>
             )}

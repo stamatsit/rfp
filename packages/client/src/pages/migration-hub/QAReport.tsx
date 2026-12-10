@@ -146,7 +146,7 @@ export function QAReport({ onNavigate }: { onNavigate: (tab: TabId) => void }) {
 /** Highlight approved text with green spans for diff context. */
 function highlightApproved(html: string): string {
   return html
-    .replace(/<em>/g, '<span class="bg-emerald-100 dark:bg-emerald-900/30 text-emerald-900 dark:text-emerald-200 px-0.5 rounded">')
+    .replace(/<em>/g, '<span class="italic font-serif bg-emerald-100 dark:bg-emerald-900/30 text-emerald-900 dark:text-emerald-200 px-0.5 rounded">')
     .replace(/<\/em>/g, "</span>")
 }
 

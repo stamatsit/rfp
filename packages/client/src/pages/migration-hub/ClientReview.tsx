@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { CLIENT_REVIEW, COE_BRAND } from "./mockData"
+import coeLogoWhite from "./assets/coe-logo-horizontal-white.svg"
 
 function Card({ children, className = "" }: { children: React.ReactNode; className?: string }) {
   return (
@@ -19,12 +20,7 @@ export function ClientReview() {
       <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: COE_BRAND.crimson }}>
         <div className="px-5 py-4 flex flex-wrap justify-between items-center gap-3">
           <div className="flex items-center gap-3">
-            <div
-              className="w-28 h-9 rounded-md flex items-center justify-center text-[10px] font-semibold"
-              style={{ backgroundColor: "rgba(255,255,255,0.12)", color: "rgba(255,255,255,0.7)" }}
-            >
-              Coe College
-            </div>
+            <img src={coeLogoWhite} alt="Coe College" className="h-7 w-auto pr-3 mr-1 border-r border-white/25" />
             <div className="text-white">
               <p className="font-semibold text-sm">Website review</p>
               <p className="text-[11px] opacity-80">Coe College &middot; new site</p>

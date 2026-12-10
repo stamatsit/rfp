@@ -101,7 +101,7 @@ export function MigrationHub() {
               {COE_PROJECT.name}
             </h1>
             <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-              {COE_PROJECT.cms} &middot; Go-live {COE_PROJECT.goLive} ({COE_PROJECT.daysToLaunch} days)
+              {COE_PROJECT.cms} &middot; Go-live {COE_PROJECT.goLiveLabel} ({COE_PROJECT.daysToLaunch} days)
             </p>
           </div>
         </div>
@@ -133,7 +133,7 @@ export function MigrationHub() {
           {tab === "process" && <ProcessMap onNavigate={setTab} />}
           {tab === "overview" && <ProjectHub onNavigate={setTab} />}
           {tab === "editor" && <CopyEditor copyToClipboard={copyToClipboard} />}
-          {tab === "copilot" && <CopilotView onNavigate={setTab} />}
+          {tab === "copilot" && <CopilotView onNavigate={setTab} copyToClipboard={copyToClipboard} notify={setToastMsg} />}
           {tab === "client" && <ClientReview />}
           {tab === "queue" && <BuildQueue copyToClipboard={copyToClipboard} onNavigate={setTab} />}
           {tab === "rulebook" && <RulebookHelp />}

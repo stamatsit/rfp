@@ -10,7 +10,9 @@ export const COE_PROJECT = {
   name: "Coe College",
   cms: "Modern Campus (Omni CMS)",
   goLive: "2026-12-15",
-  daysToLaunch: 5,
+  goLiveLabel: "Dec. 15, 2026",
+  // Counts down live so the demo stays true on any day before launch.
+  daysToLaunch: Math.max(0, Math.ceil((new Date(2026, 11, 15).getTime() - new Date().setHours(0, 0, 0, 0)) / 86_400_000)),
   basecampProjectId: "46645424",
   launchReadyPct: 74,
 }
@@ -161,11 +163,11 @@ export const NURSING_PAGE = {
 }
 
 export const NURSING_FIELDS = {
-  // Meta description: 161 chars (over the 155 limit)
+  // Meta description: 176 chars (over the 155 limit)
   metaDescription: {
     label: "Meta description",
-    value: "Explore the Nursing program at Coe College. Earn your BSN with hands-on clinical experience, faculty mentorship, and 100% job placement within nine months of graduation.",
-    charCount: 161,
+    value: "Explore the Nursing program at Coe College. Earn your BSN with hands-on clinical experience, faculty mentorship, and 100 percent job placement within nine months of graduation.",
+    charCount: 176,
     maxChars: 155,
     hasError: true,
     errorType: "over-limit" as const,
@@ -228,9 +230,9 @@ export const NURSING_FIELDS = {
   accordion: {
     label: "Accordion",
     items: [
-      { title: "What You'll Learn", body: "Complete 128 credit hours including biology, chemistry, anatomy, and nursing science courses. Clinical rotations begin in your junior year at local hospitals and clinics." },
-      { title: "Career Outlook", body: "Registered nurses earn a median salary of $81,220. The Bureau of Labor Statistics projects 6% growth through 2032, with strong demand in Iowa and the Midwest." },
-      { title: "Admission Requirements", body: "Applicants need a minimum 3.0 GPA, completion of prerequisite courses (Anatomy & Physiology I and II, Microbiology, Statistics), and a successful interview with the nursing faculty." },
+      { title: "What You'll Learn", body: "Complete 128 credit hours including biology, chemistry, anatomy and nursing science courses. Clinical rotations begin in your junior year at local hospitals and clinics." },
+      { title: "Career Outlook", body: "Registered nurses earn a median salary of $81,220. The Bureau of Labor Statistics projects 6 percent growth through 2032, with strong demand in Iowa and the Midwest." },
+      { title: "Admission Requirements", body: "Applicants need a minimum 3.0 GPA, completion of prerequisite courses (Anatomy and Physiology I and II, Microbiology, Statistics) and a successful interview with the nursing faculty." },
     ],
   },
   // Testimonial with quote over 50 chars
@@ -264,7 +266,7 @@ export const CHECKS = {
   passing: [
     "H1 uses title case",
     "No typos or double spaces",
-    "Brand voice: warm, direct, second person",
+    "No 'upon' or other banned terms",
     "Reading level: grade 10",
     "Links use new URLs",
     "& used in headings (not 'and')",
@@ -273,7 +275,7 @@ export const CHECKS = {
   failing: [
     {
       field: "Meta description",
-      message: "Meta description is 6 characters over the 155 limit. Suggested: shorten 'within nine months of graduation' to 'within 9 months'.",
+      message: "Meta description is 21 characters over the 155 limit. Suggested: drop the Oxford comma and shorten 'within nine months of graduation' to 'in 9 months' (154 characters).",
       severity: "error" as const,
       fixAction: "Apply suggestion",
     },
@@ -334,7 +336,7 @@ export const QA_FIELDS = [
   },
   {
     field: "Meta description",
-    approved: "Explore the Nursing program at Coe College. Earn your BSN with hands-on clinical experience, faculty mentorship and 100% job placement within 9 months.",
+    approved: "Explore the Nursing program at Coe College. Earn your BSN with hands-on clinical experience, faculty mentorship and 100 percent job placement in 9 months.",
     built: "Not found on page",
     result: "missing" as const,
     detail: "",
@@ -397,16 +399,16 @@ export const RULEBOOK_RULES = [
     date: "Dec 3",
     body: "One or two small connecting words in a headline are set in EB Garamond Italic. Use it on a lowercase function word (a, to, the, our), never on the key noun. Only one italic word per phrase, never two in a row.",
     example: { good: "Welcome *to* the Kohawk Family", bad: "Welcome to the *Kohawk* Family" },
-    source: "Coe content style guide, p.4",
+    source: "Coe page building instructions (10/26 training) and Coe brand guide",
   },
   {
     id: "ampersand",
     title: "Ampersand in headings",
     version: "v1",
     date: "Dec 3",
-    body: "Use '&' in all headings and CTA links. Use 'and' in body copy. Never mix them in the same context.",
+    body: "Use '&' in all headings and CTA links. Use 'and' in body copy.",
     example: { good: "Admission & Costs", bad: "Admission and Costs (in a heading)" },
-    source: "Coe content style guide, p.2",
+    source: "Coe content style guidelines",
   },
   {
     id: "no-oxford-comma",
@@ -415,16 +417,16 @@ export const RULEBOOK_RULES = [
     date: "Dec 3",
     body: "Coe style does not use the Oxford comma (the comma before 'and' or 'or' in a list of three or more).",
     example: { good: "biology, chemistry and nursing", bad: "biology, chemistry, and nursing" },
-    source: "Coe content style guide, p.1",
+    source: "Coe content style guidelines",
   },
   {
     id: "button-case",
     title: "Button and CTA text",
     version: "v1",
     date: "Dec 3",
-    body: "All buttons and CTA links must be ALL UPPERCASE. Montserrat SemiBold, letter-spaced.",
+    body: "All buttons and CTA links must be ALL UPPERCASE.",
     example: { good: "APPLY TO COE", bad: "Apply to Coe" },
-    source: "Coe content style guide, p.3",
+    source: "Coe content style guidelines",
   },
   {
     id: "title-case",
@@ -433,7 +435,7 @@ export const RULEBOOK_RULES = [
     date: "Dec 3",
     body: "All H-tagged headings use title case. Articles, prepositions under 4 letters, and conjunctions are lowercase unless they start the heading.",
     example: { good: "What Can I Study?", bad: "What can I study?" },
-    source: "Coe content style guide, p.2",
+    source: "Coe content style guidelines",
   },
   {
     id: "admission-not-admissions",
@@ -442,7 +444,7 @@ export const RULEBOOK_RULES = [
     date: "Dec 3",
     body: "The correct term is 'Admission' (singular). Never use 'Admissions'.",
     example: { good: "Admission & Costs", bad: "Admissions & Costs" },
-    source: "Coe content style guide, p.2",
+    source: "Coe content style guidelines",
   },
   {
     id: "phone-format",
@@ -451,7 +453,7 @@ export const RULEBOOK_RULES = [
     date: "Dec 3",
     body: "Phone numbers use periods, not dashes or parentheses: 319.399.8740",
     example: { good: "319.399.8740", bad: "(319) 399-8740" },
-    source: "Coe content style guide, p.3",
+    source: "Coe content style guidelines",
   },
   {
     id: "card-mixing",
@@ -459,7 +461,7 @@ export const RULEBOOK_RULES = [
     version: "v1",
     date: "Dec 5",
     body: "Statistic + icon cards may mix. Image cards only pair with other image cards. Plain cards only pair with other plain cards.",
-    source: "Coe page building instructions, p.8",
+    source: "Coe page building instructions (10/26 training)",
   },
   {
     id: "divider-color",
@@ -467,7 +469,7 @@ export const RULEBOOK_RULES = [
     version: "v1",
     date: "Dec 5",
     body: "'Horizontal Line Divider - White' on white backgrounds. Plain divider on red/crimson backgrounds.",
-    source: "Coe page building instructions, p.7",
+    source: "Coe page building instructions (10/26 training)",
   },
   {
     id: "table-wysiwyg",
@@ -475,14 +477,14 @@ export const RULEBOOK_RULES = [
     version: "v1",
     date: "Dec 5",
     body: "Use the 'Table - WYSIWYG' snippet, not the toolbar table button. The table must sit inside the WYSIWYG container.",
-    source: "Coe page building instructions, p.9",
+    source: "Coe page building instructions (10/26 training)",
   },
 ]
 
 export const RULEBOOK_OPEN_QUESTIONS = [
-  { id: "oq-1", text: "Link styling: red links appear white on some templates. Bug or intended?", assignedTo: "Crystal W.", date: "Dec 8" },
-  { id: "oq-2", text: "Permission levels for page builders: who can publish vs. who can only edit?", assignedTo: "Crystal W.", date: "Dec 7" },
-  { id: "oq-3", text: "When to use Pathways Banner vs. Image Banner vs. Degree Banner on interior pages?", assignedTo: "Ariel K.", date: "Dec 6" },
+  { id: "oq-1", text: "Link styling: an existing red link will not switch cleanly to white through Styles. CMS bug or expected?", assignedTo: "Crystal W.", date: "Dec 8" },
+  { id: "oq-2", text: "What permission level should the rest of the Stamats page-building team get? Everyone as Level 10 Admin?", assignedTo: "Crystal W.", date: "Dec 7" },
+  { id: "oq-3", text: "Interior banner: when to use the full-width image, video or text-only version?", assignedTo: "Ariel K.", date: "Dec 6" },
   { id: "oq-4", text: "What is the 'accessible content section' field for?", assignedTo: "Crystal W.", date: "Dec 5" },
 ]
 
@@ -658,4 +660,25 @@ export const COE_BRAND = {
   headingFont: "'Montserrat', sans-serif",
   italicAccentFont: "'EB Garamond', serif",
   statFont: "'Figtree', sans-serif",
+}
+
+// ── Clean HTML output (what a builder pastes into a WYSIWYG field) ─────────
+
+const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+
+export const NURSING_ACCORDION_HTML = NURSING_FIELDS.accordion.items
+  .map((i) => `<h3>${esc(i.title)}</h3>\n<p>${esc(i.body)}</p>`)
+  .join("\n")
+
+export const NURSING_CLEAN_HTML = [
+  `<p class="lead">${esc(NURSING_FIELDS.intro.value)}</p>`,
+  NURSING_ACCORDION_HTML,
+  `<blockquote>\n<p>${esc(NURSING_FIELDS.testimonial.quote)}</p>\n<cite>${esc(NURSING_FIELDS.testimonial.attribution)}</cite>\n</blockquote>`,
+].join("\n")
+
+/** Render *word* markers (the authoring convention for Coe italic emphasis) as italic text segments. */
+export function splitItalics(text: string): { text: string; italic: boolean }[] {
+  return text.split(/(\*[^*]+\*)/).filter(Boolean).map((part) =>
+    part.startsWith("*") && part.endsWith("*") ? { text: part.slice(1, -1), italic: true } : { text: part, italic: false },
+  )
 }

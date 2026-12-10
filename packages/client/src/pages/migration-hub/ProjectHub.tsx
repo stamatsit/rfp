@@ -92,8 +92,8 @@ export function ProjectHub({ onNavigate }: { onNavigate: (tab: TabId) => void })
               </tr>
             </thead>
             <tbody>
-              {SECTIONS.map((s, i) => (
-                <tr key={s.name} className={i < SECTIONS.length - 1 ? "border-b border-slate-100 dark:border-slate-800/50" : ""}>
+              {SECTIONS.map((s) => (
+                <tr key={s.name} className="border-b border-slate-100 dark:border-slate-800/50">
                   <th className="text-left px-4 py-3 font-semibold text-slate-900 dark:text-white">{s.name}</th>
                   <td className="text-right px-4 py-3 tabular-nums text-slate-900 dark:text-white">{s.pages}</td>
                   <td className="px-4 py-3">
@@ -105,13 +105,20 @@ export function ProjectHub({ onNavigate }: { onNavigate: (tab: TabId) => void })
                     </div>
                   </td>
                   <td className="px-4 py-3">
-                    <span className={`text-[11px] px-2 py-0.5 rounded-full font-semibold ${STATUS_COLORS[s.statusColor]}`}>
+                    <span className={`whitespace-nowrap text-[11px] px-2 py-0.5 rounded-full font-semibold ${STATUS_COLORS[s.statusColor]}`}>
                       {s.status}
                     </span>
                   </td>
                   <td className="px-4 py-3 text-slate-600 dark:text-slate-400">{s.owner}</td>
                 </tr>
               ))}
+              <tr>
+                <th className="text-left px-4 py-3 font-normal text-slate-500 dark:text-slate-400">Other sections (6)</th>
+                <td className="text-right px-4 py-3 tabular-nums text-slate-500 dark:text-slate-400">
+                  {KPIS.pagesInScope - SECTIONS.reduce((n, s) => n + s.pages, 0)}
+                </td>
+                <td colSpan={3} className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400">Collapsed. Open the page registry for the full list.</td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -145,7 +152,7 @@ export function ProjectHub({ onNavigate }: { onNavigate: (tab: TabId) => void })
           <Card className="text-center">
             <p className="text-xs text-slate-500 dark:text-slate-400 mb-1">Go-live countdown</p>
             <p className="text-4xl font-semibold text-indigo-600 dark:text-indigo-400 tabular-nums">{COE_PROJECT.daysToLaunch}</p>
-            <p className="text-xs text-slate-500 dark:text-slate-400">days to {COE_PROJECT.goLive}</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">days to {COE_PROJECT.goLiveLabel}</p>
             <button
               onClick={() => onNavigate("launch")}
               className="mt-3 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"

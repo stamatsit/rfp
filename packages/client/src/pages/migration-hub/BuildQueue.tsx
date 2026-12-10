@@ -1,5 +1,7 @@
 import { useState } from "react"
-import { BUILD_QUEUE, RULEBOOK_RULES } from "./mockData"
+import facultyMentoring from "./assets/faculty-mentoring.jpg"
+import studentsBellArch from "./assets/students-bell-arch.jpg"
+import { BUILD_QUEUE, RULEBOOK_RULES, NURSING_ACCORDION_HTML } from "./mockData"
 
 type TabId = "process" | "overview" | "editor" | "copilot" | "client" | "queue" | "rulebook" | "qa" | "launch"
 
@@ -135,22 +137,22 @@ export function BuildQueue({ copyToClipboard, onNavigate }: { copyToClipboard: (
 
               {/* Copyable fields */}
               <BuildField label="Browser title" value="Nursing (BSN) | Coe College" onCopy={copyToClipboard} />
-              <BuildField label="Meta description &middot; 149" value="Explore the Nursing program at Coe College. Earn your BSN with hands-on clinical experience, faculty mentorship and 100% job placement within 9 months." onCopy={copyToClipboard} />
-              <BuildField label="Accordion block &middot; rich text" value="Headline, intro, 3 accordion items" onCopy={copyToClipboard} isHtml />
+              <BuildField label="Meta description &middot; 154" value="Explore the Nursing program at Coe College. Earn your BSN with hands-on clinical experience, faculty mentorship and 100 percent job placement in 9 months." onCopy={copyToClipboard} />
+              <BuildField label="Accordion block &middot; rich text" value="Headline, intro, 3 accordion items" copyValue={NURSING_ACCORDION_HTML} onCopy={copyToClipboard} isHtml />
 
               {/* Rules that apply */}
               <p className="text-[10px] font-semibold uppercase tracking-[0.06em] text-slate-500 dark:text-slate-400 mt-2">Rules that apply</p>
               {RULEBOOK_RULES.slice(0, 2).map((r) => (
                 <div key={r.id} className="text-[12px] leading-relaxed px-3 py-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-200">
-                  <b>{r.title}:</b> {r.body.slice(0, 100)}...
+                  <b>{r.title}:</b> {r.body.length > 100 ? `${r.body.slice(0, 100).replace(/[\s.,;:]+\S*$/, "")}...` : r.body}
                 </div>
               ))}
 
               {/* Images */}
               <p className="text-[10px] font-semibold uppercase tracking-[0.06em] text-slate-500 dark:text-slate-400 mt-2">Images &middot; 2 of 3 received</p>
               <div className="grid grid-cols-3 gap-2">
-                <div className="aspect-[4/3] rounded-lg bg-indigo-100 dark:bg-indigo-950/40" />
-                <div className="aspect-[4/3] rounded-lg bg-indigo-200 dark:bg-indigo-900/40" />
+                <img src={facultyMentoring} alt="Faculty member reviewing work with a student" className="aspect-[4/3] w-full rounded-lg object-cover" />
+                <img src={studentsBellArch} alt="Students cheering at the bell arch" className="aspect-[4/3] w-full rounded-lg object-cover object-[center_62%]" />
                 <div className="aspect-[4/3] rounded-lg border border-dashed border-amber-400 bg-amber-50 dark:bg-amber-950/20 flex items-center justify-center text-[10px] text-amber-600 dark:text-amber-400 text-center px-1">
                   Waiting on client
                 </div>
@@ -170,7 +172,7 @@ export function BuildQueue({ copyToClipboard, onNavigate }: { copyToClipboard: (
   )
 }
 
-function BuildField({ label, value, onCopy, isHtml }: { label: string; value: string; onCopy: (text: string, label: string) => void; isHtml?: boolean }) {
+function BuildField({ label, value, copyValue, onCopy, isHtml }: { label: string; value: string; copyValue?: string; onCopy: (text: string, label: string) => void; isHtml?: boolean }) {
   return (
     <div className="border border-black/[0.06] dark:border-white/[0.08] rounded-xl px-3 py-2.5 flex justify-between gap-2 items-center">
       <div className="min-w-0">
@@ -178,7 +180,7 @@ function BuildField({ label, value, onCopy, isHtml }: { label: string; value: st
         <p className="text-sm text-slate-900 dark:text-white truncate">{value}</p>
       </div>
       <button
-        onClick={() => onCopy(value, label.replace(/<[^>]*>/g, ""))}
+        onClick={() => onCopy(copyValue ?? value, label.replace(/<[^>]*>/g, ""))}
         className="flex-none text-[11px] font-semibold px-2.5 py-1 rounded-md border border-black/[0.06] dark:border-white/[0.08] text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 transition"
       >
         {isHtml ? "Copy HTML" : "Copy"}

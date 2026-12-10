@@ -67,7 +67,7 @@ export function LaunchCenter() {
         <Card className="px-4 py-2.5 flex items-center gap-3">
           <span className="text-2xl font-semibold text-indigo-600 dark:text-indigo-400 tabular-nums">{pct}%</span>
           <div className="text-xs text-slate-500 dark:text-slate-400 leading-tight">
-            launch ready<br />{COE_PROJECT.goLive}
+            launch ready<br />{COE_PROJECT.goLiveLabel}
           </div>
         </Card>
       </div>
@@ -76,7 +76,7 @@ export function LaunchCenter() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <CheckColumn title="6 weeks out" items={LAUNCH_CHECKLIST.sixWeeks} />
         <CheckColumn title="2 to 3 weeks out" items={LAUNCH_CHECKLIST.twoThreeWeeks} />
-        <CheckColumn title={`Day of go-live (${COE_PROJECT.goLive})`} items={LAUNCH_CHECKLIST.dayOf} />
+        <CheckColumn title={`Day of go-live (${COE_PROJECT.goLiveLabel})`} items={LAUNCH_CHECKLIST.dayOf} />
         <CheckColumn title="After launch" items={LAUNCH_CHECKLIST.after} />
       </div>
 
