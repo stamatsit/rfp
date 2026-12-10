@@ -53,7 +53,9 @@ let _sql: ReturnType<typeof postgres> | null = null
 function db() {
   if (_sql) return _sql
   if (!DATABASE_URL) return null
-  _sql = postgres(DATABASE_URL)
+  // prepare:false is required behind Supabase's transaction pooler; without it a
+  // save can land on a connection that never saw the statement and fail.
+  _sql = postgres(DATABASE_URL, { prepare: false })
   return _sql
 }
 
