@@ -329,6 +329,12 @@ Adobe Express, Canva, Square site editor, Circle, Hume AI, Air, Gamma (card grid
 - Sliders show a filled track.
 - My Photos: bulk download and bulk delete on the selection bar.
 
+### First-run welcome and tour
+- `components/image-toolkit/ToolkitTour.tsx`. A welcome card opens once per browser (localStorage `toolkit-tour-v2-seen`); the tour spotlights elements carrying `data-tour="..."`.
+- Steps whose target is not on screen are skipped, so Coe never sees the Capture from URL step.
+- With no photo loaded, the tour draws a sample photo on a canvas, loads it, and removes it when the tour ends.
+- The question mark icon (start screen and action bar) replays it. To show the welcome to everyone again after a future redesign, bump the key name.
+
 ### Deliberately not built
 - Several sizes of one photo saved in one pass. The library keeps one edited version per original (a new export replaces the old one), so this needs a data model change first.
 - `api/index.ts` and `packages/server/src/db/index.ts` still connect without `prepare: false`. Three days of production logs show the prepared statement error only on the portal, so they were left alone.

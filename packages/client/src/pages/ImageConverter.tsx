@@ -1,6 +1,7 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from "react"
 import { Link } from "react-router-dom"
 import { confirmDialog } from "@/lib/confirmDialog"
+import { ToolkitTour, ToolkitWelcome, markTourSeen, tourSeen, type TourStep } from "@/components/image-toolkit/ToolkitTour"
 import Cropper from "react-easy-crop"
 import type { Area } from "react-easy-crop"
 import { saveAs } from "file-saver"
@@ -10,7 +11,7 @@ import { heicTo, isHeic } from "heic-to"
 import { useInpainting } from "@/hooks/useInpainting"
 import { useUpscaler, ENHANCE_OPS } from "@/hooks/useUpscaler"
 import localforage from "localforage"
-import { AlertTriangle,
+import { HelpCircle, AlertTriangle,
   Eraser,
   Upload,
   Download,
@@ -1933,6 +1934,71 @@ export function ImageConverter() {
     }
   }
 
+  // ---- First-run welcome and guided tour ----
+  const [tourStage, setTourStage] = useState<"off" | "welcome" | "loading" | "tour">(() => (tourSeen() ? "off" : "welcome"))
+  const tourSampleRef = useRef(false)
+  const tourSteps = useMemo<TourStep[]>(() => [
+    { target: "sizes", title: "Resize: pick where the photo goes", body: toolkit.clientPresets?.presets.length
+      ? "Your website's sizes are listed here. Click one, drag the photo to frame it, then press Apply Crop. The file comes out at exactly that size."
+      : "Common ratios and social sizes are listed here. Click one, drag the photo to frame it, then press Apply Crop. You can also type any width and height at the bottom." },
+    { target: "modes", title: "Convert, Crop, Erase", body: "Convert keeps the photo's shape and just changes the file. Crop reframes it. Erase paints out anything you don't want in the shot." },
+    { target: "inspector", title: "Fine-tune the result", body: "Format and quality, a white border or drop shadow, and one-click background removal all live in this panel." },
+    { target: "export", title: "Export when it looks right", body: library
+      ? `Download the finished file, or save it to ${libraryName}. The original is always kept, so you can reopen a photo and change it later.`
+      : "Download the finished file in the format you picked. Nothing is uploaded: conversion happens in your browser." },
+    { target: "batch", title: "Work on several at once", body: "Add more photos here and switch between them. With more than one, you can rename them together and download everything as a ZIP." },
+    { target: "capture", title: "Capture from a web page", body: "Pull the images straight off any web page by its address, then resize and convert them here like any other photo." },
+    { target: "tour-help", title: "That's the tour", body: "Click this icon whenever you want to see it again." },
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  ], [toolkit.clientPresets, library, libraryName])
+  const startTour = () => {
+    markTourSeen()
+    if (images.length > 0) { setTourStage("tour"); return }
+    // Nothing loaded yet: bring in a sample photo so there is an editor to show.
+    setTourStage("loading")
+    const c = document.createElement("canvas"); c.width = 2400; c.height = 1600
+    const g = c.getContext("2d")!
+    g.scale(1.5, 1.5)
+    const sky = g.createLinearGradient(0, 0, 0, 1067); sky.addColorStop(0, "#1f3b73"); sky.addColorStop(0.55, "#e9a15b"); sky.addColorStop(1, "#f6d9a8")
+    g.fillStyle = sky; g.fillRect(0, 0, 1600, 1067)
+    g.fillStyle = "rgba(255,244,214,.95)"; g.beginPath(); g.arc(1120, 610, 90, 0, Math.PI * 2); g.fill()
+    const hill = (y: number, amp: number, color: string) => { g.fillStyle = color; g.beginPath(); g.moveTo(0, 1067); for (let x = 0; x <= 1600; x += 40) g.lineTo(x, y + Math.sin(x / 190 + amp) * amp * 22 + Math.sin(x / 67) * 9); g.lineTo(1600, 1067); g.fill() }
+    hill(720, 2, "#5b4a7a"); hill(820, 3.2, "#3a3358"); hill(930, 1.4, "#1c1b2e")
+    c.toBlob((blob) => {
+      if (!blob) { setTourStage("off"); return }
+      tourSampleRef.current = true
+      addFiles([new File([blob], "sample-photo.jpg", { type: "image/jpeg" })])
+    }, "image/jpeg", 0.9)
+  }
+  useEffect(() => {
+    if (tourStage !== "loading" || images.length === 0) return
+    // Let the editor lay out before measuring it.
+    const t = window.setTimeout(() => setTourStage("tour"), 450)
+    return () => window.clearTimeout(t)
+  }, [tourStage, images.length])
+  const endTour = useCallback(() => {
+    setTourStage("off")
+    if (tourSampleRef.current) {
+      tourSampleRef.current = false
+      setImages((cur) => cur.filter((im) => im.fileName !== "sample-photo.jpg"))
+      setSelectedId(null)
+      setMode("convert")
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  const tourButton = (
+    <button
+      type="button"
+      data-tour="tour-help"
+      onClick={startTour}
+      aria-label="Take the tour"
+      title="Take the tour"
+      className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors"
+    >
+      <HelpCircle size={16} />
+    </button>
+  )
+
   /** True when the photo can't fill a size without being enlarged. */
   const tooSmallFor = (w: number, h: number) => {
     if (!selected || selected.cropApplied) return false
@@ -2128,9 +2194,11 @@ export function ImageConverter() {
                           </button>
                         )}
             </div>
+            {tourButton}
             {!isPortal && (
               <button
                 type="button"
+                data-tour="capture"
                 onClick={() => setCaptureModalOpen(true)}
                 className="hidden md:flex items-center gap-1.5 h-9 px-3 rounded-[10px] text-[13px] font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
               >
@@ -2140,6 +2208,7 @@ export function ImageConverter() {
             )}
             <button
               type="button"
+              data-tour="export"
               onClick={handleDownloadSingle}
               disabled={converting || selected.outputWidth < 1 || selected.outputHeight < 1}
               className="flex items-center gap-2 h-9 px-3.5 rounded-[10px] text-[13px] font-semibold text-slate-900 dark:text-white bg-white dark:bg-slate-800 ring-1 ring-inset ring-black/15 dark:ring-white/15 hover:ring-black/30 dark:hover:ring-white/30 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed transition-all"
@@ -2154,6 +2223,7 @@ export function ImageConverter() {
             {library && (
               <button
                 type="button"
+                data-tour="export"
                 onClick={handleSaveToLibrary}
                 disabled={savingToLibrary || converting || selected.outputWidth < 1 || selected.outputHeight < 1}
                 className="flex items-center gap-2 h-9 px-3.5 rounded-[10px] text-[13px] font-semibold text-white bg-gradient-to-b from-[#d21a3a] to-[#b40f2a] hover:from-[#c41230] hover:to-[#a50e27] active:scale-[0.98] shadow-[inset_0_1px_0_rgba(255,255,255,.22),0_1px_2px_rgba(12,14,19,.2),0_8px_18px_-8px_rgba(196,18,48,.7)] disabled:opacity-50 disabled:cursor-not-allowed transition-all"
@@ -2166,7 +2236,7 @@ export function ImageConverter() {
 
           <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[264px_minmax(0,1fr)_320px]">
             {/* LEFT: where the photo is going */}
-            <aside className="tk-panel order-2 lg:order-none bg-white dark:bg-slate-900 border-r border-black/[0.07] dark:border-white/[0.08] lg:overflow-y-auto">
+            <aside data-tour="sizes" className="tk-panel order-2 lg:order-none bg-white dark:bg-slate-900 border-r border-black/[0.07] dark:border-white/[0.08] lg:overflow-y-auto">
               <div className="px-[18px] pt-[18px] pb-2.5">
                 <h3 className="text-[13px] font-semibold text-slate-900 dark:text-white">{hasClientSizes ? "Your sizes" : "Sizes"}</h3>
                 <p className="text-[12.5px] text-slate-500 dark:text-slate-400 mt-0.5">Pick where this photo will go.</p>
@@ -2261,7 +2331,7 @@ export function ImageConverter() {
             {/* CENTER: the photo */}
             <section className="dark tk-stage relative order-1 lg:order-none min-w-0 flex flex-col text-slate-200">
               <div className="relative z-[1] flex-shrink-0 flex justify-center pt-4 px-4">
-                      <div className="flex gap-0.5 p-1 rounded-xl bg-[#1c1d24]/90 ring-1 ring-white/10 shadow-lg shadow-black/40 backdrop-blur">
+                      <div data-tour="modes" className="flex gap-0.5 p-1 rounded-xl bg-[#1c1d24]/90 ring-1 ring-white/10 shadow-lg shadow-black/40 backdrop-blur">
                         <button
                           onClick={() => {
                             if (selected.cropApplied) { setMode("convert"); return }
@@ -2562,7 +2632,7 @@ export function ImageConverter() {
                       </div>
                     )}
               </div>
-              <div className="relative z-[1] flex-shrink-0 border-t border-white/10 bg-black/30 px-4 py-3 overflow-x-auto">
+              <div data-tour="batch" className="relative z-[1] flex-shrink-0 border-t border-white/10 bg-black/30 px-4 py-3 overflow-x-auto">
                     <div className="flex items-center gap-2">
                       {images.map((img) => (
                         <div
@@ -2656,7 +2726,7 @@ export function ImageConverter() {
             </section>
 
             {/* RIGHT: how it looks and how it exports */}
-            <aside className="tk-panel order-3 lg:order-none bg-white dark:bg-slate-900 border-l border-black/[0.07] dark:border-white/[0.08] lg:overflow-y-auto">
+            <aside data-tour="inspector" className="tk-panel order-3 lg:order-none bg-white dark:bg-slate-900 border-l border-black/[0.07] dark:border-white/[0.08] lg:overflow-y-auto">
               <div className="lg:sticky lg:top-0 z-10 px-4 pt-4 pb-3 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-black/[0.07] dark:border-white/[0.08]">
               <div className="p-3 rounded-[13px] bg-[#f6f5f2] dark:bg-slate-800/60 ring-1 ring-inset ring-black/[0.06] dark:ring-white/[0.08] flex items-center gap-3">
                 <span className="w-[42px] h-[42px] rounded-[10px] bg-white dark:bg-slate-900 ring-1 ring-black/[0.07] dark:ring-white/[0.08] grid place-items-center flex-shrink-0">
@@ -3472,7 +3542,7 @@ export function ImageConverter() {
         /* Start: one obvious way in */
         <div className="flex-1 overflow-y-auto px-6 py-10 lg:py-14">
           <div className="w-full max-w-[880px] mx-auto">
-            <p className="tk-rise flex items-center gap-2 text-[11px] font-semibold tracking-[0.1em] uppercase text-[#C41230] mb-3"><span className="w-5 h-px bg-[#C41230]" />Image Toolkit</p>
+            <div className="tk-rise flex items-center justify-between mb-1"><p className="flex items-center gap-2 text-[11px] font-semibold tracking-[0.1em] uppercase text-[#C41230]"><span className="w-5 h-px bg-[#C41230]" />Image Toolkit</p>{tourButton}</div>
             <h1 className="tk-rise text-[34px] sm:text-[40px] leading-[1.06] tracking-[-0.035em] font-semibold text-[#0c0e13] dark:text-white" style={{ animationDelay: "40ms" }}>Get a photo ready for your site</h1>
             <p className="tk-rise text-[15.5px] text-slate-500 dark:text-slate-400 mt-3 mb-7" style={{ animationDelay: "80ms" }}>
               {hasClientSizes ? "Add a photo, pick where it goes, and we size it exactly." : "Convert, crop, erase and remove backgrounds. Add a photo to start."}
@@ -3551,6 +3621,9 @@ export function ImageConverter() {
         addFiles={addFiles}
       />
       )}
+
+      {tourStage === "welcome" && <ToolkitWelcome onStart={startTour} onSkip={() => { markTourSeen(); setTourStage("off") }} />}
+      {tourStage === "tour" && selected && <ToolkitTour steps={tourSteps} onClose={endTour} />}
 
       {/* Shimmer animation keyframes */}
       <style>{`
