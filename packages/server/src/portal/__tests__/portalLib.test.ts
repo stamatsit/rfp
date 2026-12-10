@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { cleanFilename, groupLibrary, isClientKey, parseCommit, storageKeyFor, type StoredRow } from "../../../../../api/_portalLib.js"
+import { cleanFilename, groupLibrary, isClientKey, parseCommit, storageKeyFor, toolsOf, exportAllowed, type StoredRow } from "../../../../../api/_portalLib.js"
 
 const CLIENT = "6939d244-fbb7-4cf7-8e83-84ce160c3b71"
 const OTHER = "11111111-2222-4333-8444-555555555555"
@@ -133,5 +133,31 @@ describe("groupLibrary", () => {
     ]
     const [photo] = groupLibrary(rows, null, url)
     expect(photo!.edited!.edits).toEqual({ v: 1, outputWidth: 800 })
+  })
+})
+
+describe("client toolkit limits", () => {
+  it("means no limits when a client has no settings row", () => {
+    expect(toolsOf(undefined)).toEqual({ enhance: true, help: true, formats: null })
+    expect(toolsOf({ enhance_enabled: true, help_enabled: true, formats: null })).toEqual({ enhance: true, help: true, formats: null })
+  })
+
+  it("reads Coe's row: WebP only, no enhance, no help", () => {
+    expect(toolsOf({ enhance_enabled: false, help_enabled: false, formats: ["webp"] })).toEqual({ enhance: false, help: false, formats: ["webp"] })
+  })
+
+  it("ignores unknown formats", () => {
+    expect(toolsOf({ formats: ["gif", "webp"] }).formats).toEqual(["webp"])
+    expect(toolsOf({ formats: ["gif"] }).formats).toBeNull()
+  })
+
+  it("holds only the finished export to the allowed formats", () => {
+    const coe = toolsOf({ formats: ["webp"] })
+    expect(exportAllowed(coe, "export", "image/webp")).toBe(true)
+    expect(exportAllowed(coe, "export", "image/png")).toBe(false)
+    expect(exportAllowed(coe, "export", "image/jpeg")).toBe(false)
+    expect(exportAllowed(coe, "working", "image/png")).toBe(true)
+    expect(exportAllowed(coe, "original", "image/jpeg")).toBe(true)
+    expect(exportAllowed(toolsOf(null), "export", "image/png")).toBe(true)
   })
 })

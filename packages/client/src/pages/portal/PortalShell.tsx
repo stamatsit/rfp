@@ -118,7 +118,7 @@ export function PortalShell() {
           </div>
         </header>
         <Outlet context={{ openInToolkit, library, clientPresets } satisfies PortalOutletContext} />
-        <PortalHelpFab />
+        {clientPresets?.tools?.help !== false && <PortalHelpFab />}
       </div>
     </ToolkitApiProvider>
   )

@@ -28,7 +28,7 @@ import postgres from "postgres"
 import bcrypt from "bcryptjs"
 import OpenAI from "openai"
 import { createClient } from "@supabase/supabase-js"
-import { LIBRARY_MAX_BYTES, LIBRARY_MIME, cleanFilename, groupLibrary, parseCommit, storageKeyFor, type StoredRow } from "./_portalLib.js"
+import { LIBRARY_MAX_BYTES, LIBRARY_MIME, cleanFilename, groupLibrary, parseCommit, storageKeyFor, type StoredRow, toolsOf, exportAllowed } from "./_portalLib.js"
 
 // ─── Environment ────────────────────────────────────────────
 
@@ -413,9 +413,11 @@ async function libraryRoutes(sql: ReturnType<typeof postgres>, req: VercelReques
 
   if (sub === "/presets" && method === "GET") {
     const presets = await sql`select id, label, width, height, note from portal_client_presets where client_id = ${clientId} order by sort, label`
-    const [settings] = await sql`select naming_hint, naming_example from portal_client_settings where client_id = ${clientId}`
+    const [settings] = await sql`select naming_hint, naming_example, enhance_enabled, help_enabled, formats from portal_client_settings where client_id = ${clientId}`
     json(res, 200, {
       presets,
+      // Staff in a client's workspace keep the full toolkit; limits are for the client's own users.
+      tools: ctx.staffEmail ? toolsOf(null) : toolsOf(settings),
       naming: settings && (settings.naming_hint || settings.naming_example)
         ? { hint: settings.naming_hint ?? null, example: settings.naming_example ?? null }
         : null,
@@ -493,6 +495,15 @@ async function libraryRoutes(sql: ReturnType<typeof postgres>, req: VercelReques
     if (!LIBRARY_MIME.has(mime) || size <= 0 || size > LIBRARY_MAX_BYTES) { await discard(); json(res, 415, { error: "That file can't be saved" }); return true }
     const [dupe] = await sql`select id from portal_images where storage_key = ${input.key}`
     if (dupe) { json(res, 409, { error: "Already saved" }); return true }
+    if (!ctx.staffEmail) {
+      const [limits] = await sql`select enhance_enabled, help_enabled, formats from portal_client_settings where client_id = ${clientId}`
+      const tools = toolsOf(limits)
+      if (!exportAllowed(tools, input.role, mime)) {
+        await discard()
+        json(res, 415, { error: `Your organization saves ${tools.formats!.map((f) => f.toUpperCase()).join(" or ")} only. Pick that format and save again.` })
+        return true
+      }
+    }
     if (input.sourceId) {
       const [src] = await sql`select id from portal_images where id = ${input.sourceId} and client_id = ${clientId} and role = 'original'`
       if (!src) { await discard(); json(res, 404, { error: "The original photo no longer exists" }); return true }
@@ -856,6 +867,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const model = typeof op === "string" ? REPLICATE_ENHANCE_MODELS[op] : undefined
       if (!image || typeof image !== "string") return json(res, 400, { error: "image (data URL) required" })
       if (!model) return json(res, 400, { error: "Unknown enhance operation" })
+      const [limits] = await sql`select enhance_enabled, help_enabled, formats from portal_client_settings where client_id = ${session.clientId}`
+      if (!toolsOf(limits).enhance) return json(res, 403, { error: "AI Enhance isn't turned on for your organization." })
       if (!process.env.REPLICATE_API_TOKEN) return json(res, 503, { error: "Enhance isn't configured yet. Tell your Stamats contact." })
       if (rateLimited(`enhance:${session.userId}`, 60)) return json(res, 429, { error: "Enhance limit reached for now" })
       try {
@@ -917,10 +930,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         .map((m) => ({ role: m.role === "assistant" ? "assistant" as const : "user" as const, content: m.content.slice(0, 2000) }))
         .slice(-8)
       if (!messages.length || messages[messages.length - 1]!.role !== "user") return json(res, 400, { error: "A question is required" })
+      const [limits] = await sql`select enhance_enabled, help_enabled, formats from portal_client_settings where client_id = ${session.clientId}`
+      const tools = toolsOf(limits)
+      if (!tools.help) return json(res, 403, { error: "The help assistant isn't turned on for your organization." })
+      const orgNotes = [
+        tools.enhance ? "" : "AI Enhance is turned off for this organization: it does not appear in their toolkit. If asked, say it isn't part of their setup and to ask their Stamats contact.",
+        tools.formats ? `This organization exports ${tools.formats.map((f) => f.toUpperCase()).join(" and ")} only; other formats do not appear in their toolkit.` : "",
+      ].filter(Boolean).join("\n")
+      const system = orgNotes ? `${HELP_SYSTEM_PROMPT}\n\nTHIS ORGANIZATION'S SETUP (overrides the reference):\n${orgNotes}` : HELP_SYSTEM_PROMPT
       try {
         const completion = await ai.chat.completions.create({
           model: PORTAL_AI_MODEL,
-          messages: [{ role: "system", content: HELP_SYSTEM_PROMPT }, ...messages],
+          messages: [{ role: "system", content: system }, ...messages],
           max_completion_tokens: 400,
         })
         const reply = completion.choices[0]?.message?.content?.trim() || "I can only help with using the Image Toolkit."
