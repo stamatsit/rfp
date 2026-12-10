@@ -80,7 +80,3 @@ Admin-only dropdown on the Assets tab to add testimonials/case studies/awards/re
 - **Picking up work?** Read the relevant detail doc end-to-end before touching code. Each one has Decisions Locked In, Files Touched, What's Left, and Open Questions.
 - **Finishing a feature?** Delete its entry here and from `in-progress/`. Move anything reusable into a permanent doc (`docs/<feature>.md`) or into code comments where the *why* is non-obvious.
 - **Starting new work?** Add an entry. Even a 3-line stub is better than nothing — your future self / next developer / the next Claude session will thank you.
-
-## Image Toolkit redesign
-
-New editor layout, start screen and My Photos for the portal, staff workspace and /convert. On a preview, waiting on review. Detail: [docs/in-progress/toolkit-redesign.md](in-progress/toolkit-redesign.md)
