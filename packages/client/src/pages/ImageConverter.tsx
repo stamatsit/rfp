@@ -1,5 +1,6 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from "react"
 import { Link } from "react-router-dom"
+import { confirmDialog } from "@/lib/confirmDialog"
 import Cropper from "react-easy-crop"
 import type { Area } from "react-easy-crop"
 import { saveAs } from "file-saver"
@@ -9,7 +10,7 @@ import { heicTo, isHeic } from "heic-to"
 import { useInpainting } from "@/hooks/useInpainting"
 import { useUpscaler, ENHANCE_OPS } from "@/hooks/useUpscaler"
 import localforage from "localforage"
-import {
+import { AlertTriangle,
   Eraser,
   Upload,
   Download,
@@ -677,9 +678,7 @@ export function ImageConverter() {
           })
           .catch((err) => {
             console.error(`Failed to import ${file.name}:`, err)
-            window.alert(
-              `Could not import "${file.name}". HEIC conversion failed, try exporting it as JPEG first.`
-            )
+            toast.error(`Could not import "${file.name}". HEIC conversion failed, try exporting it as JPEG first.`)
           })
       })
     },
@@ -743,7 +742,7 @@ export function ImageConverter() {
         return null
       }))).then((list) => {
         const ok = list.filter((i): i is ImageItem => i !== null)
-        if (ok.length < saved.length) window.alert("Some photos could not be opened. Try again from the library.")
+        if (ok.length < saved.length) toast.error("Some photos could not be opened. Try again from the library.")
         if (!ok.length) return
         // Reopening a photo that is already open replaces it rather than duplicating it.
         const reopened = new Set(ok.map((i) => i.libraryId))
@@ -1100,7 +1099,7 @@ export function ImageConverter() {
       toast.success(`Saved ${stripExtension(selected.fileName)} to ${libraryName}`)
     } catch (err) {
       console.error("Save to library failed:", err)
-      window.alert(err instanceof Error ? err.message : `Could not save to ${libraryName}`)
+      toast.error(err instanceof Error && err.message !== "Save failed" ? err.message : `Could not save to ${libraryName}. Try again.`)
     } finally {
       setSavingToLibrary(false)
     }
@@ -1122,7 +1121,7 @@ export function ImageConverter() {
         }
         setConvertProgress(i + 1)
       }
-      if (failed.length) window.alert(`These could not be saved: ${failed.join(", ")}`)
+      if (failed.length) toast.error(`These could not be saved: ${failed.join(", ")}`)
       else toast.success(`Saved ${images.length} to ${libraryName}`)
     } finally {
       setSavingToLibrary(false)
@@ -1131,9 +1130,9 @@ export function ImageConverter() {
   }
 
   /** Throw away every edit on the selected photo and start again from the original. */
-  const handleRevertToOriginal = () => {
+  const handleRevertToOriginal = async () => {
     if (!selected) return
-    if (!window.confirm("Go back to the original photo? Your crop, eraser, background and enhance changes on it will be cleared.")) return
+    if (!(await confirmDialog({ title: "Start over from the original?", body: "Your crop, eraser, background and enhance changes on this photo will be cleared.", confirmLabel: "Start over" }))) return
     const orig = new Image()
     orig.onload = () => {
       updateImage(selected.id, {
@@ -1852,7 +1851,7 @@ export function ImageConverter() {
     } catch (err) {
       console.error("Alt text generation failed:", err)
       updateImage(imageId, { altTextGenerating: false })
-      window.alert("Alt text generation failed. Please try again. If it keeps failing, refresh the page.")
+      toast.error("Alt text generation failed. Please try again. If it keeps failing, refresh the page.")
     }
   }, [images, updateImage, toolkit])
 
@@ -1934,8 +1933,50 @@ export function ImageConverter() {
     }
   }
 
+  /** True when the photo can't fill a size without being enlarged. */
+  const tooSmallFor = (w: number, h: number) => {
+    if (!selected || selected.cropApplied) return false
+    const fitW = Math.min(selected.naturalWidth, selected.naturalHeight * (w / h))
+    return fitW < w * 0.98
+  }
+
   // ---- Layout: fill the window below whatever chrome sits above the toolkit ----
   const rootRef = useRef<HTMLDivElement>(null)
+  // Sliders show how far along they are: keep each one's fill in step with its value.
+  const paintRange = (el: HTMLInputElement) => {
+    const min = Number(el.min || 0), max = Number(el.max || 100)
+    el.style.setProperty("--tk-p", `${max > min ? ((Number(el.value) - min) / (max - min)) * 100 : 0}%`)
+  }
+  useEffect(() => {
+    rootRef.current?.querySelectorAll<HTMLInputElement>("input[type=range]").forEach(paintRange)
+  })
+
+  // Shortcuts: arrows move between photos, Enter applies a crop, Cmd/Ctrl+S saves.
+  const shortcutRef = useRef<(e: KeyboardEvent) => void>(() => {})
+  shortcutRef.current = (e) => {
+    if (!selected || e.defaultPrevented) return
+    const t = e.target as HTMLElement | null
+    const typing = !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+      e.preventDefault()
+      if (savingToLibrary || converting) return
+      if (library) void handleSaveToLibrary()
+      else void handleDownloadSingle()
+      return
+    }
+    if (typing || e.metaKey || e.ctrlKey || e.altKey || document.querySelector("[role=alertdialog],[role=dialog]")) return
+    if (mode === "crop" && !selected.cropApplied && e.key === "Enter") { e.preventDefault(); void handleApplyCrop(); return }
+    if (mode === "convert" && images.length > 1 && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+      const i = images.findIndex((im) => im.id === selected.id)
+      const next = images[i + (e.key === "ArrowRight" ? 1 : -1)]
+      if (next) { e.preventDefault(); selectImage(next.id) }
+    }
+  }
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => shortcutRef.current(e)
+    window.addEventListener("keydown", h)
+    return () => window.removeEventListener("keydown", h)
+  }, [])
   const [rootHeight, setRootHeight] = useState<number | null>(null)
   useEffect(() => {
     const fit = () => {
@@ -1991,6 +2032,7 @@ export function ImageConverter() {
   return (
     <div
       ref={rootRef}
+      onInputCapture={(e) => { const el = e.target as HTMLInputElement; if (el.type === "range") paintRange(el) }}
       className="tk-root flex flex-col bg-[#f3f2ef] dark:bg-slate-950 transition-colors animate-in fade-in-0 duration-300 min-h-screen lg:min-h-0 lg:overflow-hidden"
       style={rootHeight ? { height: rootHeight } : undefined}
     >
@@ -2153,7 +2195,13 @@ export function ImageConverter() {
                             <span className="block text-[13px] font-medium leading-tight truncate">{p.label}</span>
                             <span className="block text-[11.5px] text-slate-500 dark:text-slate-400 tabular-nums">{p.width} × {p.height}</span>
                           </span>
-                          {active && <Check size={15} className="ml-auto flex-shrink-0 text-[#C41230]" />}
+                          {active
+                            ? <Check size={15} className="ml-auto flex-shrink-0 text-[#C41230]" />
+                            : tooSmallFor(p.width, p.height) && (
+                              <span className="ml-auto flex-shrink-0 text-amber-500" title="This photo is smaller than this size, so it may look soft.">
+                                <AlertTriangle size={13} aria-label="Photo is smaller than this size" />
+                              </span>
+                            )}
                         </button>
                       )
                     })}
@@ -3525,8 +3573,8 @@ export function ImageConverter() {
         .tk-fade { animation: tk-in .32s cubic-bezier(.2,.8,.2,1) both; }
         @keyframes tk-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
         .tk-rise { animation: tk-rise .45s cubic-bezier(.2,.8,.2,1) both; }
-        .tk-root input[type=range] { -webkit-appearance: none; appearance: none; height: 4px !important; border-radius: 999px; background: rgba(12,14,19,.12) !important; cursor: pointer; }
-        .dark .tk-root input[type=range], .tk-root .dark input[type=range] { background: rgba(255,255,255,.18) !important; }
+        .tk-root input[type=range] { -webkit-appearance: none; appearance: none; height: 4px !important; border-radius: 999px; background: linear-gradient(to right, #0c0e13 var(--tk-p, 0%), rgba(12,14,19,.12) var(--tk-p, 0%)) !important; cursor: pointer; }
+        .dark .tk-root input[type=range], .tk-root .dark input[type=range] { background: linear-gradient(to right, #fff var(--tk-p, 0%), rgba(255,255,255,.18) var(--tk-p, 0%)) !important; }
         .tk-root input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px !important; height: 16px !important; border-radius: 50%; background: #fff !important; border: 0; box-shadow: 0 0 0 1px rgba(12,14,19,.14), 0 1px 2px rgba(12,14,19,.25), 0 3px 8px -2px rgba(12,14,19,.3); transition: box-shadow .15s, transform .15s; }
         .tk-root input[type=range]::-webkit-slider-thumb:hover { box-shadow: 0 0 0 1px rgba(12,14,19,.2), 0 0 0 6px rgba(12,14,19,.07), 0 3px 8px -2px rgba(12,14,19,.35); }
         .tk-root input[type=range]:active::-webkit-slider-thumb { transform: scale(1.08); }

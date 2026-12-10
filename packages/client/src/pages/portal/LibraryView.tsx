@@ -12,6 +12,7 @@ import { Check, CheckSquare, Download, ImageDown, LayoutGrid, List, Search, Squa
 import { LIBRARY_SORTS, blockLabelsOf, displayName, readSavedEdits, sortPhotos, type ClientPreset, type LibraryClient, type LibraryPhoto, type LibrarySort } from "@/lib/portalLibrary"
 import type { ToolkitHandoff } from "@/lib/toolkitApi"
 import { toast } from "@/hooks/useToast"
+import { confirmDialog } from "@/lib/confirmDialog"
 
 function fmtBytes(n: number): string {
   if (n < 1024) return `${n} B`
@@ -206,7 +207,7 @@ export function LibraryView({ library, presets, title, subtitle, onOpen }: Libra
 
   const remove = async (p: LibraryPhoto) => {
     const what = p.edited ? `${p.edited.filename} and its original` : p.filename
-    if (!window.confirm(`Delete ${what}? This cannot be undone.`)) return
+    if (!(await confirmDialog({ title: `Delete ${what}?`, body: "This cannot be undone.", confirmLabel: "Delete", danger: true }))) return
     try {
       await library.remove(p.id)
       setImages((cur) => (cur ?? []).filter((i) => i.id !== p.id))
@@ -214,6 +215,35 @@ export function LibraryView({ library, presets, title, subtitle, onOpen }: Libra
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Delete failed")
     }
+  }
+
+  const [busy, setBusy] = useState(false)
+  const downloadMany = async (items: LibraryPhoto[]) => {
+    setBusy(true)
+    try {
+      for (const p of items) {
+        const a = document.createElement("a")
+        a.href = await library.downloadUrl((p.edited ?? p).id)
+        a.download = ""
+        document.body.appendChild(a); a.click(); a.remove()
+        await new Promise((r) => setTimeout(r, 400))
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Download failed")
+    } finally { setBusy(false) }
+  }
+  const removeMany = async (items: LibraryPhoto[]) => {
+    if (!items.length) return
+    if (!(await confirmDialog({ title: `Delete ${items.length} photo${items.length === 1 ? "" : "s"}?`, body: "Edited versions and their originals are both removed. This cannot be undone.", confirmLabel: "Delete", danger: true }))) return
+    setBusy(true)
+    let ok = 0
+    for (const p of items) {
+      try { await library.remove(p.id); ok++ } catch { /* reported below */ }
+    }
+    setBusy(false)
+    if (ok < items.length) toast.error(`${items.length - ok} could not be deleted`)
+    if (ok) toast.success(`Deleted ${ok}`)
+    await load()
   }
 
   const count = selected.size
@@ -468,6 +498,9 @@ export function LibraryView({ library, presets, title, subtitle, onOpen }: Libra
             <ImageDown size={13} />
             {opening > 0 ? `Opening ${opening}...` : `Open ${count} in toolkit`}
           </button>
+          <button type="button" onClick={() => void downloadMany(selectedImages)} disabled={busy} aria-label="Download selected" title="Download" className="w-8 h-8 rounded-lg flex items-center justify-center text-white/80 hover:text-white hover:bg-white/10 disabled:opacity-50"><Download size={14} /></button>
+          <button type="button" onClick={() => void removeMany(selectedImages)} disabled={busy} aria-label="Delete selected" title="Delete" className="w-8 h-8 rounded-lg flex items-center justify-center text-white/80 hover:text-white hover:bg-white/10 disabled:opacity-50"><Trash2 size={14} /></button>
+          <span className="w-px h-5 bg-white/15" />
           <button type="button" onClick={clearSelection} aria-label="Clear selection" className="w-8 h-8 rounded-lg flex items-center justify-center text-white/70 hover:text-white">
             <X size={14} />
           </button>
