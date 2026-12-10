@@ -3,7 +3,7 @@ import facultyMentoring from "./assets/faculty-mentoring.jpg"
 import studentsBellArch from "./assets/students-bell-arch.jpg"
 import { BUILD_QUEUE, RULEBOOK_RULES, NURSING_ACCORDION_HTML } from "./mockData"
 
-type TabId = "process" | "overview" | "editor" | "copilot" | "client" | "queue" | "rulebook" | "qa" | "launch"
+type TabId = "process" | "overview" | "editor" | "client" | "queue" | "rulebook" | "qa" | "launch"
 
 function Card({ children, className = "" }: { children: React.ReactNode; className?: string }) {
   return (

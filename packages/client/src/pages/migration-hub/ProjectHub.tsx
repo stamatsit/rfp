@@ -1,6 +1,6 @@
 import { KPIS, PIPELINE, SECTIONS, ALERTS, BUILDERS, COE_PROJECT } from "./mockData"
 
-type TabId = "process" | "overview" | "editor" | "copilot" | "client" | "queue" | "rulebook" | "qa" | "launch"
+type TabId = "process" | "overview" | "editor" | "client" | "queue" | "rulebook" | "qa" | "launch"
 
 const STATUS_COLORS = {
   red: "bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300",

@@ -1,6 +1,6 @@
 import { PROCESS_STAGES, COMPARISON_TABLE } from "./mockData"
 
-type TabId = "process" | "overview" | "editor" | "copilot" | "client" | "queue" | "rulebook" | "qa" | "launch"
+type TabId = "process" | "overview" | "editor" | "client" | "queue" | "rulebook" | "qa" | "launch"
 
 const STAGE_LINKS: Record<string, TabId> = {
   "Copy editor": "editor",
@@ -119,10 +119,10 @@ export function ProcessMap({ onNavigate }: { onNavigate: (tab: TabId) => void })
         <div className="flex-[1_1_300px] min-w-0 bg-slate-900 dark:bg-slate-800 text-white rounded-2xl p-5 flex flex-col gap-3">
           <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-indigo-300">Where it runs</span>
           <p className="text-sm leading-relaxed">
-            <b>Staff:</b> inside Microsoft 365 Copilot (agent plus embedded editor) and the web app.
+            <b>Staff:</b> everything happens in Migration Hub: templates, writing, review, build, QA and launch.
           </p>
           <p className="text-sm leading-relaxed">
-            <b>Clients:</b> browser portal, no Copilot license needed, works on mobile.
+            <b>Clients:</b> their own review portal inside Migration Hub, by invite. Works on mobile.
           </p>
           <p className="text-sm leading-relaxed">
             <b>CMS:</b> no auto-publish. Paste profiles for Modern Campus first, then WordPress and Drupal.

@@ -85,7 +85,7 @@ export const PROCESS_STAGES = [
     num: "01", title: "Template setup", owner: "BA, CM",
     desc: "Pick base blocks from the shared library, apply the client theme, set fields and limits.",
     module: "Template library",
-    ai: "Converts a Word template into a field schema",
+    ai: "Builds the field schema from the approved page design",
     gate: "Gate: client SME approves template",
   },
   {
@@ -97,7 +97,7 @@ export const PROCESS_STAGES = [
   },
   {
     num: "03", title: "Writing", owner: "Writers", active: true,
-    desc: "Write in the visual editor and see the real page design live, in Copilot or the web.",
+    desc: "Write in the visual editor and see the real page design live. No Word files to pass around.",
     module: "Copy editor",
     ai: "First draft, typos, brand voice, field QA",
     gate: "Gate: Content Manager review",

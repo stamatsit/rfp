@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { QA_FIELDS, QA_STRUCTURAL, NURSING_PAGE } from "./mockData"
 
-type TabId = "process" | "overview" | "editor" | "copilot" | "client" | "queue" | "rulebook" | "qa" | "launch"
+type TabId = "process" | "overview" | "editor" | "client" | "queue" | "rulebook" | "qa" | "launch"
 
 function Card({ children, className = "" }: { children: React.ReactNode; className?: string }) {
   return (

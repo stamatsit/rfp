@@ -6,7 +6,7 @@ Clickable, hard-coded mockup of the Migration Hub product, built inside the exis
 
 `/migration-hub` with `?tab=` search params for screen switching.
 
-Tab values: `process`, `overview`, `editor`, `copilot`, `client`, `queue`, `rulebook`, `qa`, `launch`.
+Tab values: `process`, `overview`, `editor`, `client`, `queue`, `rulebook`, `qa`, `launch`.
 
 ## Access
 
@@ -37,7 +37,6 @@ QA screen shows: H1 italic emphasis lost, meta description missing from built pa
 - `packages/client/src/pages/migration-hub/ProcessMap.tsx` - Screen 1: 8-stage process map, comparison table
 - `packages/client/src/pages/migration-hub/ProjectHub.tsx` - Screen 2: PM dashboard with KPIs, pipeline, sections
 - `packages/client/src/pages/migration-hub/CopyEditor.tsx` - Screen 3: Three-panel editor with Coe preview
-- `packages/client/src/pages/migration-hub/CopilotView.tsx` - Screen 4: Copilot chat with embedded editor widget
 - `packages/client/src/pages/migration-hub/ClientReview.tsx` - Screen 5: Client review portal
 - `packages/client/src/pages/migration-hub/BuildQueue.tsx` - Screen 6: Kanban queue with build packet
 - `packages/client/src/pages/migration-hub/RulebookHelp.tsx` - Screen 7: Q&A chat, rule detail, decisions
@@ -65,3 +64,7 @@ QA screen shows: H1 italic emphasis lost, meta description missing from built pa
 - No dark mode testing done on the Coe preview panes (they have inline styles for the brand colors, which don't respond to dark mode).
 - No mobile responsive testing beyond the Mobile preview toggle in the editor.
 - No real data, no backend, no API calls. This is a pure mockup.
+
+## Decision 2026-12-10
+
+Everything is 100% contained in Migration Hub. No Microsoft 365 Copilot, no SPFx embed, no Word or SharePoint round trips. The Copilot tab was removed (Eric's call).

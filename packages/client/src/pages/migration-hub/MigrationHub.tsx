@@ -4,7 +4,6 @@ import {
   Map,
   LayoutDashboard,
   FileEdit,
-  MessageSquare,
   Users,
   Hammer,
   BookOpen,
@@ -17,7 +16,6 @@ import { COE_PROJECT } from "./mockData"
 import { ProcessMap } from "./ProcessMap"
 import { ProjectHub } from "./ProjectHub"
 import { CopyEditor } from "./CopyEditor"
-import { CopilotView } from "./CopilotView"
 import { ClientReview } from "./ClientReview"
 import { BuildQueue } from "./BuildQueue"
 import { RulebookHelp } from "./RulebookHelp"
@@ -28,7 +26,6 @@ const TABS = [
   { id: "process", label: "Process", icon: Map },
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "editor", label: "Copy editor", icon: FileEdit },
-  { id: "copilot", label: "Copilot", icon: MessageSquare },
   { id: "client", label: "Client review", icon: Users },
   { id: "queue", label: "Build queue", icon: Hammer },
   { id: "rulebook", label: "Rulebook", icon: BookOpen },
@@ -56,7 +53,8 @@ export function MigrationHub() {
   useDocumentTitle("Migration Hub")
   useCoePreviewFonts()
   const [searchParams, setSearchParams] = useSearchParams()
-  const tab = (searchParams.get("tab") as TabId) || "process"
+  const requested = searchParams.get("tab")
+  const tab: TabId = TABS.some((t) => t.id === requested) ? (requested as TabId) : "process"
 
   const setTab = (id: TabId) => {
     setSearchParams({ tab: id }, { replace: true })
@@ -133,7 +131,6 @@ export function MigrationHub() {
           {tab === "process" && <ProcessMap onNavigate={setTab} />}
           {tab === "overview" && <ProjectHub onNavigate={setTab} />}
           {tab === "editor" && <CopyEditor copyToClipboard={copyToClipboard} />}
-          {tab === "copilot" && <CopilotView onNavigate={setTab} copyToClipboard={copyToClipboard} notify={setToastMsg} />}
           {tab === "client" && <ClientReview />}
           {tab === "queue" && <BuildQueue copyToClipboard={copyToClipboard} onNavigate={setTab} />}
           {tab === "rulebook" && <RulebookHelp />}
