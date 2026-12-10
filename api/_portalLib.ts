@@ -180,3 +180,23 @@ export function groupLibrary(rows: StoredRow[], viewerUserId: string | null, url
       }
     })
 }
+
+// ─── Per-client toolkit limits (migration 016) ─────────────
+export type OutputFormat = "png" | "webp" | "jpeg"
+export interface ClientTools { enhance: boolean; help: boolean; formats: OutputFormat[] | null }
+
+const FORMAT_MIME: Record<OutputFormat, string> = { png: "image/png", webp: "image/webp", jpeg: "image/jpeg" }
+
+/** Reads a portal_client_settings row; no row means no limits. */
+export function toolsOf(row: { enhance_enabled?: unknown; help_enabled?: unknown; formats?: unknown } | null | undefined): ClientTools {
+  const formats = Array.isArray(row?.formats)
+    ? (row!.formats as unknown[]).filter((f): f is OutputFormat => f === "png" || f === "webp" || f === "jpeg")
+    : []
+  return { enhance: row?.enhance_enabled !== false, help: row?.help_enabled !== false, formats: formats.length ? formats : null }
+}
+
+/** Only the finished export is held to the client's formats; originals and working files are not. */
+export function exportAllowed(tools: ClientTools, role: string, mime: string): boolean {
+  if (role !== "export" || !tools.formats) return true
+  return tools.formats.some((f) => FORMAT_MIME[f] === mime)
+}

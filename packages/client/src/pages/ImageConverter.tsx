@@ -457,6 +457,17 @@ export function ImageConverter() {
   // and "Save to My Photos" persists to the client library.
   const toolkit = useToolkitApi()
   const isPortal = toolkit.mode === "portal"
+  // Limits Stamats set for this client (AI Enhance, output formats). Staff never get them.
+  const clientTools = isPortal ? toolkit.clientPresets?.tools ?? null : null
+  const enhanceAllowed = clientTools?.enhance !== false
+  const allowedFormatsKey = clientTools?.formats?.join(",") ?? ""
+  const formatChoices = useMemo(
+    () => (["png", "webp", "jpeg"] as const).filter((f) => !allowedFormatsKey || allowedFormatsKey.split(",").includes(f)),
+    [allowedFormatsKey],
+  )
+  useEffect(() => {
+    if (!formatChoices.includes(outputFormat)) setOutputFormat(formatChoices[0] ?? "webp")
+  }, [formatChoices, outputFormat])
   // Unsaved work lives in this browser. A Stamats client workspace keeps its
   // own, so one client's images never show up (or get saved) in another's.
   const sessionKey = toolkit.sessionKey ? `${STORAGE_KEY}:${toolkit.sessionKey}` : STORAGE_KEY
@@ -2700,6 +2711,7 @@ export function ImageConverter() {
                     </div>
 
                     {/* AI Enhance / Upscale (upscaling matters most to clients). */}
+                    {enhanceAllowed && (
                     <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4">
                       <div className="flex items-center justify-between mb-2">
                         <Label className="text-[12px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
@@ -2800,6 +2812,7 @@ export function ImageConverter() {
                         </p>
                       </div>
                     </div>
+                    )}
 
                     {/* Border and shadow */}
                     {frameToolsAvailable ? (
@@ -2991,7 +3004,7 @@ export function ImageConverter() {
                         Output Format
                       </Label>
                       <div className="flex gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
-                        {(["png", "webp", "jpeg"] as const).map((fmt) => (
+                        {formatChoices.map((fmt) => (
                           <button
                             key={fmt}
                             onClick={() => setOutputFormat(fmt)}
@@ -3398,7 +3411,7 @@ export function ImageConverter() {
                     { icon: <Square size={16} />, color: "text-teal-500", title: "Border & Shadow", desc: "White border and drop shadow, previewed live" },
                     { icon: <Layers size={16} />, color: "text-emerald-500", title: "Batch Export", desc: "Convert all images at once as ZIP" },
                     { icon: <TextCursorInput size={16} />, color: "text-sky-500", title: "Batch Rename", desc: "Pattern-based naming with live preview" },
-                  ].filter((f) => !isPortal || !PORTAL_HIDDEN_FEATURES.has(f.title)).map((f) => (
+                  ].filter((f) => (!isPortal || !PORTAL_HIDDEN_FEATURES.has(f.title)) && (enhanceAllowed || f.title !== "AI Enhance")).map((f) => (
                     <div key={f.title} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-100 dark:border-slate-800 p-3 flex items-start gap-3">
                       <span className={`mt-0.5 ${f.color}`}>{f.icon}</span>
                       <div>
