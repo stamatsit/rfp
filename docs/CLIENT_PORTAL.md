@@ -5,8 +5,9 @@ staff get the Image Toolkit at https://ai.stamats.com/portal and nothing else.
 
 ## How staff use it
 
-1. Open **Client Portal** from the Home tile or the nav rail (`/portal-admin`).
-   Any signed-in Stamats user can do this; no admin role needed.
+1. Open **Client Portal** from Settings (`/portal-admin`). It is deliberately
+   not on the Home page or the nav rail. Any signed-in Stamats user can open
+   it; no admin role needed.
 2. Pick a client (the Client Portfolio list) or add a new one.
 3. **Invite** by email. The invitation is emailed from noreply@stamats.com via
    Resend with a link that expires in 7 days; the same link is shown with a
@@ -15,6 +16,38 @@ staff get the Image Toolkit at https://ai.stamats.com/portal and nothing else.
 4. Optional **whole institution access**: approve an email domain (for
    example `coe.edu`). Anyone signing up at `/portal/signup` with that domain
    gets a link and lands in that client's workspace. `stamats.com` is refused.
+
+## Stored photos, edits and presets (2026-12-10, migration 015)
+
+- **Originals are never rewritten.** `portal_images.role` is `original`,
+  `export` (the finished file, with the `edits` jsonb recipe and
+  `block_label`) or `working` (edited pixels before resize and frame, only
+  when crop, eraser, background removal or enhance changed them). Export and
+  working rows point at their original through `source_id`; re-saving
+  replaces them in one transaction and removes the old storage objects after.
+- **Reopen and change**: My Photos > Edit loads the original plus the working
+  file and the recipe, so size, format, quality, border and shadow come back.
+  "Start over from the original" drops the pixel edits.
+- **Uploads go straight to Supabase** with a signed upload URL
+  (`POST /images/upload-url`, then PUT, then `POST /images/commit`), so the
+  25 MB limit is real; Vercel's 4.5 MB body limit no longer applies.
+- **Per-client size presets** in `portal_client_presets` (label, width,
+  height, note, sort) replace the generic list for that client only; clients
+  without rows keep the generic list. Stamats sets them in SQL; there are no
+  client controls. **Naming guidance** lives in `portal_client_settings`
+  (hint and example), shown under the file name, and rename tidies names to
+  lowercase-hyphen. Coe has 12 presets from Crystal Weber's Image Specs doc.
+- **My Photos** shows everyone's saves with a block badge, filters by block
+  or "Not sized yet", and sorts by newest, oldest, name or block. Each card
+  says who saved it last ("Stamats" for staff saves).
+- **Staff workspace**: Client Portal > a client > **Open workspace**
+  (`/portal-admin/:clientId`, toolkit at `/toolkit`). Staff see and edit the
+  client's library with the client's presets, through
+  `/api/portal/admin/clients/:id/images|presets`. Unsaved work there is kept
+  per client so nothing carries between clients.
+- **AI Enhance is on for clients** (Replicate: upscale 2x/4x, denoise,
+  deblur, retouch). Low-light stays hidden: it hung on 11/17. Upscale output
+  lands around 2048 px on the long side by design (`useUpscaler.ts`).
 
 ## What clients get
 
