@@ -2691,8 +2691,8 @@ export function ImageConverter() {
                 disabled={savingToLibrary || converting || selected.outputWidth < 1 || selected.outputHeight < 1}
                 className="flex items-center gap-2 h-9 px-3.5 rounded-[10px] text-[13px] font-semibold text-white bg-gradient-to-b from-[#d21a3a] to-[#b40f2a] hover:from-[#c41230] hover:to-[#a50e27] active:scale-[0.98] shadow-[inset_0_1px_0_rgba(255,255,255,.22),0_1px_2px_rgba(12,14,19,.2),0_8px_18px_-8px_rgba(196,18,48,.7)] disabled:opacity-50 disabled:cursor-not-allowed transition-all"
               >
-                <Save size={15} />
-                {savingToLibrary ? "Saving..." : selected.libraryId ? `Save changes to ${libraryName}` : `Save to ${libraryName}`}
+                {workStateOf(selected) === "saved" && !savingToLibrary ? <Check size={15} /> : <Save size={15} />}
+                {savingToLibrary ? "Saving..." : workStateOf(selected) === "saved" ? `Saved to ${libraryName}` : selected.libraryId ? `Save changes to ${libraryName}` : `Save to ${libraryName}`}
               </button>
             )}
           </div>
