@@ -39,7 +39,7 @@ export function ClientReview({ notify, onNavigate }: { notify: (m: string) => vo
 
   return (
     <div>
-      <ViewHeader title="Client review" meta={`The client's portal, as ${CLIENT_REVIEW.reviewer} sees it`} />
+      <ViewHeader title="Review" meta={`The client's portal, as ${CLIENT_REVIEW.reviewer} sees it`} />
 
       <div className="rounded-xl border border-black/[0.07] dark:border-white/[0.08] overflow-hidden bg-white dark:bg-slate-900">
         {/* Portal bar */}

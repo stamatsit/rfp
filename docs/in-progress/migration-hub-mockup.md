@@ -150,3 +150,35 @@ Eric's idea: plan the content template in the app first (Plan templates), send i
   - Counts: template page counts total 398, Degree Detail is 65, and the approved count is 293.
   - Smaller fixes: copy is v4 everywhere. Platforms read WordPress and Cascade next, then Drupal. The Washtenaw template alert was removed. The Word export was removed per the 12/10 decision.
 - **Open conflicts for Coe.** Limits differ between the template and Figma. Italic "and" in builder instructions and in Figma. News headline case and date style.
+
+## Simplification pass and section composer (2026-12-10, round 5)
+
+Eric's call: the tool was getting bloated. Keep everything it does, but make the flow obvious. "Components" are called **sections** at Stamats.
+
+- **One line through the work.** The sidebar is now Pages (home), then numbered steps: 1 Plan, 2 Write, 3 Review, 4 Build, 5 QA, 6 Launch. The old Overview is the top of Pages: four stats, one pipeline bar and "Needs attention". Export is no longer a sidebar item; it is a button on Pages, Write, Build and Launch (`?tab=export` still works). Rulebook and How it works live in a Help drawer ("Help and rules"). Old links still resolve: `?tab=overview` goes to Pages, and `?tab=rulebook` or `?tab=process` opens Help.
+- **Roles ("Viewing as").** Each role sees only its steps. Migration manager sees all 7 items, Writer or CM sees 4 (Pages, Plan, Write, Review), Builder or QA sees 3 (Pages, Build, QA), and Client reviewer sees Review only. The role is saved per tab in sessionStorage (`migration-hub:role:v1`). This is a prototype view switch, not permissions. Files: roles.ts and MigrationHub.tsx.
+- **Write.** Two modes, Fields and Document. Focus (Cmd Shift F) and Old page are toggles beside them, not extra modes.
+- **Export.** It shows the recommended format first; the other five sit under "More formats".
+- **Demo guide.** It shows only the current step; "All steps" expands the list.
+- **Plan.** Templates and Sections, with the drag and drop section composer. The Figma design sits behind a closed "Design reference" toggle, because planning is pre-design. Details are below.
+- **UI references (AOS library):** Snowflake (switch role from the account menu), Slack (help side panel), Zapier (numbered step rail).
+- **Tests:** verify-shell.mjs covers the nav, roles, old links, Help, Export reachability, Write toggles and mobile at 390. The other scripts were updated for the renamed controls.
+
+### Plan and the section composer (round 5 detail)
+
+- **Plan** has one header with a Templates and Sections switch (`&plan=sections`; old `model=coe-template` links still land on Sections).
+- **Templates** shows cards for Degree Detail, Directory Detail, News Article and Scholarship Detail, plus "New template".
+- **Composer:**
+  - The section library on the left is searchable and grouped, with a "New sections (need design)" group. Drag or press +.
+  - The page sits in the middle, between fixed site-wide header and footer bars. Reorder by mouse drag, by keyboard (Space, arrows, Space), or with the up, down and remove buttons. Remove has Undo.
+  - The fields of the selected section show on the right.
+  - "New section" lands with "Needs design" and a hand-off to Figma note.
+  - Soft rules warn and never block.
+  - The header has a single status menu, Saved, Export PNG, Download (.md) and Reset.
+- **Wireframe or Coe design.** A canvas switch, Wireframe by default. "Coe design" swaps each existing section for its Figma frame, captioned "Existing Coe design, Figma <node>". New sections, and sections built into a page type, stay as wireframes with a note. The choice is remembered (`migration-hub:plan-view:v1`).
+- **Export PNG** exports what you see: `<template>-wireframe.png`, or `<template>-coe-design.png` with real frames and wireframes where no design exists yet. It is drawn on a canvas, with no new dependency.
+- **Sections view** leads with a gray structure wireframe. The Figma frame and Word images sit behind a closed "Design reference: Existing Coe design".
+- **Writers.** Write keeps the approved DEGREE_DETAIL. A changed Degree Detail stack shows "Saved as a draft. Writers keep the approved Degree Detail until this version is approved."
+- **Files:** plan/Composer.tsx, plan/Wire.tsx, plan/shapes.ts, plan/compositions.ts (`migration-hub:compositions:v1`), plus a rewritten TemplateStudio.tsx. template-studio/Wireframe.tsx was deleted.
+- **References (AOS library):** Relume (section picker, moving a section), Shopify theme editor (section tree), Wix (add section by purpose).
+- **Tests:** verify-plan.mjs, verify-design.mjs and verify-link.mjs.

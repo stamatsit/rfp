@@ -42,3 +42,8 @@ export function examplesFor(b: TBlock): Example[] {
   })
   return out
 }
+
+/** The existing Coe design for a section (its Figma frame), if one was found. */
+export function figmaFor(b: TBlock): Example | undefined {
+  return examplesFor(b).find((e) => e.source === "figma")
+}

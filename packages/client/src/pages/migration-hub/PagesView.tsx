@@ -1,12 +1,14 @@
 import { useMemo, useState } from "react"
 import { useSearchParams } from "react-router-dom"
-import { ChevronLeft, Lock, FileText } from "lucide-react"
+import { ChevronLeft, Lock, FileText, Download } from "lucide-react"
 import { NURSING_PAGE, TEAM } from "./mockData"
 import { CoeDegreeTemplate } from "./coe-template/CoeDegreeTemplate"
 import { ScaledPage } from "./coe-template/ScaledPage"
 import { useDemo, type DemoState } from "./demoStore"
 import { PAGES, PREVIEWS, STATUS, TEMPLATES, type PageRecord, type PageStatus } from "./pages"
 import { Panel, PanelHeader, ViewHeader, Status, Btn, Label, type TabId } from "./ui"
+import { ProjectSummary } from "./ProjectHub"
+import { COE_PROJECT } from "./mockData"
 
 // Pattern: PandaDoc documents list with Stripe-style status filter chips; the record opens like an Attio
 // record (back link, title, actions, tabs) with the rendered page beside a slim details column.
@@ -70,7 +72,16 @@ export function PagesView({ onNavigate }: { onNavigate: (tab: TabId) => void }) 
 
   return (
     <div>
-      <ViewHeader title="Pages" meta="Every page in the migration, with its template and where it is. Open one to see it built." />
+      <ViewHeader
+        title={COE_PROJECT.name}
+        meta="Every page in the migration and where it is. Open one to see it built."
+        actions={
+          <Btn kind="secondary" onClick={() => setParams({ tab: "export" }, { replace: false })}>
+            <Download size={14} /> Export
+          </Btn>
+        }
+      />
+      <ProjectSummary onNavigate={onNavigate} />
 
       <div className="flex gap-1.5 flex-wrap mb-4">
         {FILTERS.map((f) => (

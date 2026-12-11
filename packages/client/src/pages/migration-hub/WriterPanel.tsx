@@ -6,8 +6,8 @@
  * Pi support form (character counts on each field), Square guided fields (one question at a time,
  * for Focus mode), Patreon post editor (quiet "saved" status in the panel header).
  */
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ClipboardEvent } from "react"
-import { Check, ChevronDown, ChevronLeft, ChevronRight, CornerDownLeft, History, Lock, MessageCircleQuestion, Sparkles, Wand2, X } from "lucide-react"
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ClipboardEvent, type ReactNode } from "react"
+import { Check, ChevronDown, ChevronLeft, ChevronRight, CornerDownLeft, History, Lock, Target, MessageCircleQuestion, Sparkles, Wand2, X } from "lucide-react"
 import { FIELDS, SECTIONS, getText, type FieldDef } from "./coe-template/fields"
 import type { SectionId } from "./coe-template/CoeDegreeTemplate"
 import type { Issue } from "./coe-template/checks"
@@ -139,6 +139,17 @@ export function WriterPanel({
   const { asks } = useDemo()
   const waiting = Object.values(asks).filter((a) => a.status === "asked").length
   const [mode, setMode] = useState<Mode>("fields")
+  const toggleFocusRef = useRef<() => void>(() => {})
+  useEffect(() => {
+    const k = (e: globalThis.KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "f") {
+        e.preventDefault()
+        toggleFocusRef.current()
+      }
+    }
+    window.addEventListener("keydown", k)
+    return () => window.removeEventListener("keydown", k)
+  }, [])
   const [open, setOpen] = useState<Set<SectionId>>(() => new Set<SectionId>(["banner"]))
   const listRef = useRef<HTMLDivElement>(null)
 
@@ -236,6 +247,16 @@ export function WriterPanel({
     },
   })
 
+  const toggleFocus = () => {
+    if (mode === "focus") return setMode("fields")
+    setMode("focus")
+    if (activeIdx < 0) {
+      const first = rows.find((r) => r.state !== "ready") ?? rows[0]
+      if (first) onActive(first.f.path)
+    }
+  }
+  toggleFocusRef.current = toggleFocus
+
   return (
     <div className={`w-full ${mode === "doc" ? "lg:w-[600px]" : "lg:w-[380px]"} shrink-0 bg-white dark:bg-slate-900 border border-black/[0.07] dark:border-white/[0.08] rounded-xl overflow-hidden flex flex-col`}>
       {/* Header: progress, saved state, modes */}
@@ -259,31 +280,32 @@ export function WriterPanel({
         <div className="h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden" aria-hidden>
           <div className="h-full rounded-full bg-emerald-500 transition-[width] duration-500" style={{ width: `${(ready / rows.length) * 100}%` }} />
         </div>
-        <div role="tablist" aria-label="Writing mode" className="grid grid-cols-4 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-medium">
-          {(
-            [
-              ["fields", "Fields"],
-              ["doc", "Document"],
-              ["focus", "Focus"],
-              ["old", "Old page"],
-            ] as [Mode, string][]
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              role="tab"
-              aria-selected={mode === id}
-              onClick={() => {
-                setMode(id)
-                if (id === "focus" && activeIdx < 0) {
-                  const first = rows.find((r) => r.state !== "ready") ?? rows[0]
-                  if (first) onActive(first.f.path)
-                }
-              }}
-              className={`py-1.5 rounded-md transition ${mode === id ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm" : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"}`}
-            >
-              {label}
-            </button>
-          ))}
+        {/* Two ways to write. Focus and the old page are tools on top, not more modes to learn. */}
+        <div className="flex items-center gap-1.5">
+          <div role="tablist" aria-label="Writing mode" className="flex-1 grid grid-cols-2 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-medium">
+            {(
+              [
+                ["fields", "Fields"],
+                ["doc", "Document"],
+              ] as [Mode, string][]
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                role="tab"
+                aria-selected={mode === id || (id === "fields" && (mode === "focus" || mode === "old"))}
+                onClick={() => setMode(id)}
+                className={`py-1.5 rounded-md transition ${mode === id || (id === "fields" && (mode === "focus" || mode === "old")) ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm" : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <ToolToggle label="Focus" title="One field at a time (Cmd Shift F)" on={mode === "focus"} onClick={() => toggleFocus()}>
+            <Target size={13} />
+          </ToolToggle>
+          <ToolToggle label="Old page" title="The page on coe.edu today" on={mode === "old"} onClick={() => setMode((m) => (m === "old" ? "fields" : "old"))}>
+            <History size={13} />
+          </ToolToggle>
         </div>
       </div>
 
@@ -327,7 +349,7 @@ export function WriterPanel({
           <p className="mt-2 text-[11px] leading-relaxed text-slate-400 dark:text-slate-500 px-1">
             Limits and guidance come from the Degree Detail template.{" "}
             <button onClick={() => onNavigate("templates")} className="underline underline-offset-2 hover:text-indigo-600">
-              Edit in Plan templates
+              Edit in Plan
             </button>
             . Alert bar, breadcrumb, RFI form and footer are site-wide.
           </p>
@@ -678,5 +700,23 @@ function AskStatus({ path, ask, locked, onAccept }: { path: string; ask?: Ask; l
         </div>
       )}
     </div>
+  )
+}
+
+function ToolToggle({ label, title, on, onClick, children }: { label: string; title: string; on: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      onClick={onClick}
+      aria-pressed={on}
+      title={title}
+      className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-medium border transition ${
+        on
+          ? "border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300"
+          : "border-black/[0.08] dark:border-white/[0.1] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+      }`}
+    >
+      {children}
+      {label}
+    </button>
   )
 }

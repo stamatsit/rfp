@@ -8,7 +8,7 @@
  */
 import { useMemo, useState, type ReactNode } from "react"
 import { useSearchParams } from "react-router-dom"
-import { Check, Copy, Download, FileArchive, AlertTriangle } from "lucide-react"
+import { Check, ChevronDown, Copy, Download, FileArchive, AlertTriangle } from "lucide-react"
 import { useDemo } from "./demoStore"
 import { nursingRecord } from "./PagesView"
 import { FORMATS, exportPages, render, redirectFile, downloadFile, downloadZip, type FormatId, type ExportFile, type RedirectFmt } from "./exporters"
@@ -36,6 +36,7 @@ export function ExportCenter({ notify, copyToClipboard }: { notify: (m: string) 
   const [scope, setScope] = useState<Scope>(preset ? "pick" : "approved")
   const [picked, setPicked] = useState<Set<string>>(() => new Set(preset ? [preset] : ["nursing"]))
   const [format, setFormat] = useState<FormatId>("fields")
+  const [moreFormats, setMoreFormats] = useState(false)
   const [fileIdx, setFileIdx] = useState(0)
   const [past, setPast] = useState<PastExport[]>(history)
 
@@ -126,7 +127,7 @@ export function ExportCenter({ notify, copyToClipboard }: { notify: (m: string) 
           <Panel>
             <PanelHeader title="Who is it for?" />
             <div className="p-2 flex flex-col" role="radiogroup" aria-label="Format">
-              {FORMATS.map((f) => (
+              {FORMATS.filter((f) => moreFormats || f.id === "fields" || f.id === format).map((f) => (
                 <Radio
                   key={f.id}
                   checked={format === f.id}
@@ -144,6 +145,14 @@ export function ExportCenter({ notify, copyToClipboard }: { notify: (m: string) 
                   sub={f.who}
                 />
               ))}
+              <button
+                onClick={() => setMoreFormats((v) => !v)}
+                aria-expanded={moreFormats}
+                className="self-start mt-1 ml-3 mb-1 inline-flex items-center gap-1 text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
+              >
+                <ChevronDown size={13} className={`transition-transform ${moreFormats ? "rotate-180" : ""}`} />
+                {moreFormats ? "Fewer formats" : `More formats (${FORMATS.length - 1})`}
+              </button>
             </div>
           </Panel>
 

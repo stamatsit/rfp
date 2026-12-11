@@ -77,6 +77,8 @@ export interface TBlock {
   guide?: TGuide[]
   /** The doc's lorem sample, shown collapsed. */
   sample?: string[]
+  /** Planned in the composer, not in Coe's design yet: the hand-off to Figma. */
+  draft?: boolean
 }
 
 export interface CoeTemplate {
@@ -468,6 +470,16 @@ export function setCoeTemplate(fn: (t: CoeTemplate) => CoeTemplate) {
 
 export function updateBlock(id: string, fn: (b: TBlock) => TBlock) {
   setCoeTemplate((t) => ({ ...t, blocks: t.blocks.map((b) => (b.id === id ? fn(b) : b)) }))
+}
+
+/** A new section planned in the composer. It joins the library flagged "Needs design". */
+export function addDraftSection(name: string, purpose: string): string {
+  const id = `new-${slug(name) || "section"}-${Date.now().toString(36).slice(-4)}`
+  setCoeTemplate((t) => ({
+    ...t,
+    blocks: [...t.blocks, { id, name, purpose: purpose || "Purpose to be written.", images: [], items: [], draft: true }],
+  }))
+  return id
 }
 
 export function resetCoeTemplate() {

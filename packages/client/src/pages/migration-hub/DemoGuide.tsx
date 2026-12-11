@@ -1,4 +1,5 @@
-import { Check, RotateCcw } from "lucide-react"
+import { useState } from "react"
+import { Check, ChevronDown, RotateCcw } from "lucide-react"
 import { useDemo, guideSteps, resetDemo } from "./demoStore"
 import type { TabId } from "./ui"
 
@@ -9,6 +10,7 @@ export function DemoGuide({ tab, onNavigate, notify }: { tab: TabId; onNavigate:
   const steps = guideSteps(demo)
   const done = steps.filter((s) => s.done).length
   const current = steps.find((s) => !s.done)
+  const [all, setAll] = useState(false)
 
   return (
     <div className="mt-auto rounded-xl border border-black/[0.07] dark:border-white/[0.08] bg-white dark:bg-slate-900 p-3">
@@ -20,7 +22,7 @@ export function DemoGuide({ tab, onNavigate, notify }: { tab: TabId; onNavigate:
         <div className="h-1 rounded-full bg-indigo-500 transition-all" style={{ width: `${(done / steps.length) * 100}%` }} />
       </div>
       <ol className="flex flex-col gap-1.5">
-        {steps.map((s) => {
+        {steps.filter((s) => all || s === current).map((s) => {
           const isCurrent = s === current
           return (
             <li key={s.id}>
@@ -50,6 +52,14 @@ export function DemoGuide({ tab, onNavigate, notify }: { tab: TabId; onNavigate:
           )
         })}
       </ol>
+      <button
+        onClick={() => setAll((v) => !v)}
+        aria-expanded={all}
+        className="mt-2 inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+      >
+        <ChevronDown size={11} className={`transition-transform ${all ? "rotate-180" : ""}`} />
+        {all ? "Hide steps" : "All steps"}
+      </button>
       {!current && <p className="text-[11px] text-emerald-600 dark:text-emerald-400 mt-2">Done. Open Pages to see the finished page.</p>}
       {done > 0 && (
         <button
@@ -57,7 +67,7 @@ export function DemoGuide({ tab, onNavigate, notify }: { tab: TabId; onNavigate:
             resetDemo()
             notify("Demo reset to the original draft")
           }}
-          className="mt-2.5 inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+          className="mt-2.5 ml-3 inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
         >
           <RotateCcw size={11} /> Reset demo
         </button>

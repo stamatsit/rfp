@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { useSearchParams } from "react-router-dom"
 import { ChevronDown, Check, Download } from "lucide-react"
 import { LAUNCH_CHECKLIST, REDIRECT_PREVIEW, LAUNCH_SIGNOFFS, COE_PROJECT } from "./mockData"
 import { Panel, PanelHeader, ViewHeader, Status, Btn } from "./ui"
@@ -64,13 +65,22 @@ function download(fmt: Fmt) {
 }
 
 export function LaunchCenter() {
+  const [, setParams] = useSearchParams()
   const all = Object.values(LAUNCH_CHECKLIST).flat()
   const pct = Math.round((all.filter((i) => i.done).length / all.length) * 100)
   const blocked = LAUNCH_SIGNOFFS.filter((s) => !s.done).length
 
   return (
     <div>
-      <ViewHeader title="Launch" meta={`Go-live ${COE_PROJECT.goLiveLabel} · ${COE_PROJECT.daysToLaunch} days`} />
+      <ViewHeader
+        title="Launch"
+        meta={`Go-live ${COE_PROJECT.goLiveLabel} · ${COE_PROJECT.daysToLaunch} days`}
+        actions={
+          <Btn onClick={() => setParams({ tab: "export" })}>
+            <Download size={14} /> Export pages
+          </Btn>
+        }
+      />
 
       <div className="grid lg:grid-cols-[1fr_320px] gap-6 items-start">
         <div className="flex flex-col gap-6 min-w-0">

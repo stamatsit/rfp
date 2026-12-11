@@ -20,6 +20,7 @@ import {
   ChevronRight,
   Download,
   ExternalLink,
+  Image as ImageIcon,
   FileText,
   GraduationCap,
   LayoutList,
@@ -37,9 +38,11 @@ import { downloadText } from "../template-studio/shared"
 import { Chip, FieldList } from "./FieldList"
 import { DocumentRender, printDocument } from "./DocumentRender"
 import { examplesFor, wordImage, type Example } from "./images"
+import { blockShape } from "../plan/shapes"
+import { Wire } from "../plan/Wire"
 import { templateMarkdown } from "./markdown"
 
-type Props = { onBack: () => void; notify: (m: string) => void; onNavigate?: (tab: TabId) => void }
+type Props = { embedded?: boolean; onBack?: () => void; notify: (m: string) => void; onNavigate?: (tab: TabId) => void }
 
 const isDegree = (id: string) => DEGREE_DETAIL_BLOCKS.includes(id)
 
@@ -165,7 +168,21 @@ function Examples({ block, onOpen }: { block: TBlock; onOpen: (items: Example[],
   const main = items.find((e) => e.source === "figma")
   const word = items.filter((e) => e.source === "word")
   if (block.settings) return null
+  if (block.draft)
+    return (
+      <p className="mx-5 mb-4 text-[12.5px] rounded-lg px-3 py-2.5 bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-200">
+        Needs design. Planned in the composer; there is no Coe design for it yet. Hand-off to Figma with these fields.
+      </p>
+    )
+  if (!items.length && block.figma !== null) return null
   return (
+    <details className="group/ref border-t border-black/[0.06] dark:border-white/[0.08]">
+      <summary className="flex items-center gap-2 px-5 py-3 cursor-pointer list-none text-[13px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.03] [&::-webkit-details-marker]:hidden">
+        <ImageIcon size={14} className="text-slate-400" aria-hidden />
+        Design reference
+        <span className="text-[12px] font-normal text-slate-400">Existing Coe design: {main ? "Figma frame and " : ""}the Word template's examples</span>
+        <ChevronDown size={14} className="ml-auto text-slate-400 transition-transform group-open/ref:rotate-180" aria-hidden />
+      </summary>
     <div className="px-5 pb-5">
       {main ? (
         <figure>
@@ -180,7 +197,7 @@ function Examples({ block, onOpen }: { block: TBlock; onOpen: (items: Example[],
           </figcaption>
         </figure>
       ) : block.figma === null ? (
-        <p className="text-[12.5px] text-slate-500 dark:text-slate-400 rounded-lg border border-dashed border-black/[0.12] dark:border-white/[0.14] px-3 py-2.5">No Figma frame found for this block. The Word template's example is below.</p>
+        <p className="text-[12.5px] text-slate-500 dark:text-slate-400 rounded-lg border border-dashed border-black/[0.12] dark:border-white/[0.14] px-3 py-2.5">No Figma frame found for this section. The Word template's example is below.</p>
       ) : null}
       {word.length > 0 && (
         <div className={main || block.figma === null ? "mt-4" : ""}>
@@ -201,6 +218,7 @@ function Examples({ block, onOpen }: { block: TBlock; onOpen: (items: Example[],
         </div>
       )}
     </div>
+    </details>
   )
 }
 
@@ -214,7 +232,7 @@ function HowTo({ block, onOpen }: { block: TBlock; onOpen: (items: Example[], i:
         <details className="group/how">
           <summary className="flex items-center gap-2 px-5 py-3 cursor-pointer list-none text-[13px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.03] [&::-webkit-details-marker]:hidden">
             <Lightbulb size={14} className="text-amber-500" aria-hidden />
-            How to use this block
+            How to use this section
             <span className="text-[12px] font-normal text-slate-400">{block.guide.length} notes from the template</span>
             <ChevronDown size={14} className="ml-auto text-slate-400 transition-transform group-open/how:rotate-180" aria-hidden />
           </summary>
@@ -256,7 +274,7 @@ function HowTo({ block, onOpen }: { block: TBlock; onOpen: (items: Example[], i:
           <summary className="flex items-center gap-2 px-5 py-3 cursor-pointer list-none text-[13px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.03] [&::-webkit-details-marker]:hidden">
             <FileText size={14} className="text-slate-400" aria-hidden />
             Sample formatting
-            <span className="text-[12px] font-normal text-slate-400">How a filled-in block reads</span>
+            <span className="text-[12px] font-normal text-slate-400">How a filled-in section reads</span>
             <ChevronDown size={14} className="ml-auto text-slate-400 transition-transform group-open/sample:rotate-180" aria-hidden />
           </summary>
           <div className="mx-5 mb-4 rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-black/[0.05] dark:border-white/[0.06] px-4 py-3 space-y-1.5">
@@ -313,21 +331,22 @@ function BlockCard({
             </Chip>
           ) : (
             <span className="text-[12px] text-slate-500 dark:text-slate-400 tabular-nums">
-              Block {number} of {total}
+              Section {number} of {total}
             </span>
           )}
           {isDegree(block.id) && <DegreeTag />}
+          {block.draft && <Chip tone="amber">Needs design</Chip>}
           <span className="ml-auto flex items-center">
-            <button type="button" onClick={onPrev} disabled={!onPrev} className="size-7 inline-flex items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30" aria-label="Previous block">
+            <button type="button" onClick={onPrev} disabled={!onPrev} className="size-7 inline-flex items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30" aria-label="Previous section">
               <ChevronLeft size={16} />
             </button>
-            <button type="button" onClick={onNext} disabled={!onNext} className="size-7 inline-flex items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30" aria-label="Next block">
+            <button type="button" onClick={onNext} disabled={!onNext} className="size-7 inline-flex items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30" aria-label="Next section">
               <ChevronRight size={16} />
             </button>
           </span>
         </div>
         <h2 id="block-title" className="min-w-0">
-          <Editable label="block name" value={block.name} onChange={(v) => change((b) => ({ ...b, name: v }))} className="text-lg font-semibold tracking-tight text-slate-900 dark:text-white" />
+          <Editable label="section name" value={block.name} onChange={(v) => change((b) => ({ ...b, name: v }))} className="text-lg font-semibold tracking-tight text-slate-900 dark:text-white" />
         </h2>
         {block.subtitle && <p className="text-[12.5px] text-slate-500 dark:text-slate-400 mt-0.5">({block.subtitle})</p>}
 
@@ -338,9 +357,9 @@ function BlockCard({
           </p>
         ) : (
           <div className="mt-3">
-            <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-slate-400 dark:text-slate-500 mb-1">Block purpose</p>
+            <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-slate-400 dark:text-slate-500 mb-1">Section purpose</p>
             <Editable
-              label="block purpose"
+              label="section purpose"
               multiline
               value={block.purpose}
               onChange={(v) => change((b) => ({ ...b, purpose: v }))}
@@ -356,7 +375,14 @@ function BlockCard({
         )}
       </header>
 
-      <Examples block={block} onOpen={(items, i) => setLightbox({ items, i })} />
+      {!block.settings && (
+        <div className="px-5 pb-4">
+          <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-slate-400 dark:text-slate-500 mb-1.5">Structure</p>
+          <div className="rounded-lg bg-slate-100/70 dark:bg-slate-950/50 p-2 max-w-[560px]">
+            <Wire shape={blockShape(block)} draft={block.draft} className="border border-black/[0.05] dark:border-white/[0.06]" />
+          </div>
+        </div>
+      )}
 
       <div className="border-t border-black/[0.06] dark:border-white/[0.08]">
         <div className="flex items-center justify-between px-5 pt-3.5 pb-1">
@@ -365,6 +391,8 @@ function BlockCard({
         </div>
         <FieldList key={block.id} block={block} onChange={change} onUndoable={onUndoable} />
       </div>
+
+      <Examples block={block} onOpen={(items, i) => setLightbox({ items, i })} />
 
       <HowTo block={block} onOpen={(items, i) => setLightbox({ items, i })} />
 
@@ -397,15 +425,15 @@ function Rail({ blocks, selected, onSelect }: { blocks: TBlock[]; selected: stri
   const numbers = new Map(blocks.map((b) => [b.id, b.settings ? 0 : ++n]))
 
   return (
-    <nav aria-label="Template blocks" className="bg-white dark:bg-slate-900 border border-black/[0.07] dark:border-white/[0.08] rounded-xl overflow-hidden lg:sticky lg:top-4">
+    <nav aria-label="Sections" className="bg-white dark:bg-slate-900 border border-black/[0.07] dark:border-white/[0.08] rounded-xl overflow-hidden lg:sticky lg:top-4">
       <div className="p-2.5 border-b border-black/[0.06] dark:border-white/[0.08]">
         <label className="relative block">
           <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden />
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search blocks and fields"
-            aria-label="Search blocks and fields"
+            placeholder="Search sections and fields"
+            aria-label="Search sections and fields"
             className="w-full text-[13px] pl-8 pr-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-950/50 border border-transparent text-slate-900 dark:text-white outline-none focus:bg-white focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20"
           />
         </label>
@@ -427,6 +455,7 @@ function Rail({ blocks, selected, onSelect }: { blocks: TBlock[]; selected: stri
                     <span className={`block text-[13px] leading-snug truncate ${on ? "font-semibold text-indigo-900 dark:text-white" : "text-slate-700 dark:text-slate-200"}`}>{b.name}</span>
                     <span className="flex items-center gap-1.5 mt-0.5">
                       <span className="text-[11.5px] text-slate-500 dark:text-slate-400 tabular-nums">{fieldCount(b) || b.items.length ? `${fieldCount(b)} fields` : "Free text"}</span>
+                      {b.draft && <span className="text-[11px] text-amber-700 dark:text-amber-300">Needs design</span>}
                       {isDegree(b.id) && (
                         <span className="inline-flex items-center gap-0.5 text-[11px] text-amber-700 dark:text-amber-300" title="Used on the Degree Detail page type">
                           <GraduationCap size={11} aria-hidden /> Degree Detail
@@ -457,7 +486,7 @@ function Rail({ blocks, selected, onSelect }: { blocks: TBlock[]; selected: stri
 
 // ── Screen ──────────────────────────────────────────────────────────────────
 
-export function BlockLibrary({ onBack, notify }: Props) {
+export function BlockLibrary({ embedded, onBack, notify }: Props) {
   const t = useCoeTemplate()
   const [params, setParams] = useSearchParams()
   const view = params.get("view") === "document" ? "document" : "blocks"
@@ -492,23 +521,24 @@ export function BlockLibrary({ onBack, notify }: Props) {
 
   return (
     <div>
-      <button type="button" onClick={onBack} className="inline-flex items-center gap-1 text-[13px] text-slate-500 hover:text-slate-900 dark:hover:text-white mb-3">
-        <ChevronLeft size={15} /> Page templates
-      </button>
+      {!embedded && onBack && (
+        <button type="button" onClick={onBack} className="inline-flex items-center gap-1 text-[13px] text-slate-500 hover:text-slate-900 dark:hover:text-white mb-3">
+          <ChevronLeft size={15} /> Plan
+        </button>
+      )}
 
-      <div className="flex flex-wrap items-end justify-between gap-3 mb-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div className="min-w-0">
-          <p className="text-[12px] font-medium text-slate-500 dark:text-slate-400">Coe College · Word template</p>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white">{t.title}</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Page details and {blockCount} blocks, {totals} fields. Click anything to edit it.
+          <p className="text-[13px] text-slate-600 dark:text-slate-300">
+            <span className="font-medium text-slate-900 dark:text-white">Coe's sections</span>, from their {t.title} (Word): {blockCount} sections, {totals} fields.
           </p>
+          <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-0.5">Click anything to edit it. Existing Coe design sits under Design reference.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div role="tablist" aria-label="View" className="inline-flex p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800">
             {(
               [
-                ["blocks", "Blocks", LayoutList],
+                ["blocks", "Library", LayoutList],
                 ["document", "Document", BookOpen],
               ] as const
             ).map(([id, label, Icon]) => (
@@ -559,7 +589,7 @@ export function BlockLibrary({ onBack, notify }: Props) {
           </div>
           <div className="lg:hidden">
             <label className="block">
-              <span className="sr-only">Choose a block</span>
+              <span className="sr-only">Choose a section</span>
               <select
                 value={selectedId}
                 onChange={(e) => select(e.target.value)}
