@@ -170,6 +170,8 @@ function AppRoutes() {
             <Route path="/portal-admin/:clientId/toolkit" element={<ProtectedRoute><StaffClientWorkspace tab="toolkit" /></ProtectedRoute>} />
             <Route path="/portal" element={<PortalArea />}>
               <Route path="login" element={<PortalLogin />} />
+              {/* A client's own sign-in address: the same page, with that client's user guide. */}
+              <Route path="coe" element={<Navigate to="/portal/login?guide=coe" replace />} />
               <Route path="signup" element={<PortalSignup />} />
               <Route path="forgot" element={<PortalForgot />} />
               <Route path="invite/:token" element={<PortalInvite />} />
