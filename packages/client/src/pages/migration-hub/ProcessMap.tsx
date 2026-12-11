@@ -66,7 +66,7 @@ export function ProcessMap({ onNavigate }: { onNavigate: (tab: TabId) => void })
       </Panel>
 
       <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-6 leading-relaxed">
-        Staff do everything here. Clients get their own review portal by invite. Nothing auto-publishes to the CMS: builders paste clean output into Modern Campus, with WordPress and Drupal next.
+        Staff do everything here. Clients get their own review portal by invite. Nothing auto-publishes to the CMS: builders paste clean output into Modern Campus, with WordPress and Cascade next, then Drupal.
       </p>
     </div>
   )

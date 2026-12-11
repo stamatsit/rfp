@@ -137,7 +137,7 @@ export function CopyEditor({
         return
       }
       setStage("cm")
-      notify("Sent to Crystal W. for CM review")
+      notify("Sent to the content manager for review")
     } else if (stage === "cm") {
       if (errors.length) {
         setChecksOpen(true)

@@ -53,7 +53,7 @@ export function QAReport({ onNavigate, notify }: { onNavigate: (tab: TabId) => v
         title="QA"
         meta={
           <>
-            {NURSING_PAGE.title} (BSN) &middot; approved copy v3 vs dev.coe.edu{NURSING_PAGE.newUrl} &middot; crawled 2 min ago
+            {NURSING_PAGE.title} (BSN) &middot; approved copy v4 vs the staging build at {NURSING_PAGE.newUrl} &middot; crawled 2 min ago
           </>
         }
         actions={

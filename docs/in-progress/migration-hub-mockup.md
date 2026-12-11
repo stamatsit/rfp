@@ -112,3 +112,41 @@ Still a prototype: sample data, nothing writes to the DB.
 - Click any text on the live preview to edit it. Paste cleanup strips hidden characters, non-breaking spaces, bullets and double spaces.
 - **Ask an expert**: send one field to an expert. In the demo the reply comes from the real coe.edu pages (32.8 course credits, no unverified 95 percent claim). Replies never overwrite copy; the writer accepts or keeps their own.
 - **Export** (`ExportCenter.tsx`, `exporters.ts`): every export in one place. Field by field (recommended), CSV, Omni CMS page file (draft format, region names to confirm), clean HTML, JSON, Markdown, the redirect map, and an Everything zip. Scope: approved, all, or chosen pages. The editor's Copy HTML button is now Export. Word export was removed: the 12/10 decision rules out Word round trips.
+
+## Idea: content model to Figma to builder (2026-12-10, not built)
+
+Eric's idea: plan the content template in the app first (Plan templates), send it to Figma from the app, then bring the designed result back into the visual builder (copy editor preview and block library).
+
+### What is possible
+
+- **App to Figma (push).** The Figma REST API cannot create layers. Only the Plugin API can, and the Figma MCP `use_figma` tool runs Plugin API code. Two ways to do it:
+  1. **Server-side agent.** The app calls Claude with the remote Figma MCP connected through each user's Figma sign-in. Claude builds a wireframe page from the content model using real Coe library components, then names each text layer with its slot path (`intro.h2`).
+  2. **A small Stamats Figma plugin.** It pulls the content model JSON from the app and builds the frames the same way. This costs no model calls and gives the same result every time.
+- **Figma to app (pull).** This works today, read only, with the REST API or MCP `get_metadata`. We already did it by hand: the Kitchen Sink frame lists named Coe component instances (Degree Banner, Accordion, Timeline), which map to blocks, and their text layers map to fields. Figma webhooks (file version updated) can trigger a fresh pull.
+- **Into the visual builder.** Block order, slots and copy come back automatically. Pixel rendering still relies on the hand-built React block for each Coe component. A Figma component with no React block shows its Figma screenshot as a placeholder and is flagged "needs a block".
+
+### Constraints
+
+- **Layer contract.** Slot layers must be named by path, or the pull can't match fields. Anything unmatched gets flagged as drift, never guessed.
+- **Edit access.** Pushing needs edit access to the target file. Stamats org files are view only for Eric, so a push goes to a new file or branch with edit rights, or someone grants a seat.
+- **Contained decision.** The 12/10 decision ruled out Copilot, SPFx and Word or SharePoint. Figma is already part of the workflow, but a connector or plugin is a new outside piece, so it needs a yes.
+
+### Proposed order
+
+1. Pull first: Figma to the app's block library and limits. It is read only and low risk, and it settles the template versus Figma limit conflicts with the design as the source of truth.
+2. Push: content model to a Figma wireframe page built from Coe components.
+3. Diff: on each Figma version, show what changed against the content model.
+
+## Coe block library, Figma match, review fixes (2026-12-10, round 4)
+
+- **Block library.** Plan templates now has a "Coe Standard Content Template" card. It holds the Word template block by block: Page Details plus 19 blocks and 118 fields, with directions and limits copied word for word. The explainer copy sits in a closed "How to use this block" section. Blocks and fields are editable, there is a Document view in Word order, and the template downloads as .md. Deep link: `?tab=templates&model=coe-template`.
+  - Files: coeTemplate.ts, block-library/, assets/coe-template/ (27 Word images plus 18 Figma frames).
+- **Figma examples.** Each block shows its Figma frame from the Kitchen Sink page (6rzblHKPITyv01vhYO7Dlb), linked by node id. Image Showcase has no frame. The library agent's report lists every Word versus Figma mismatch (extra buttons, missing titles, limits Figma exceeds) for Coe to rule on. No fields were invented.
+- **Writer guidance.** CoeNotes.tsx shows the template's direction under each field, and amber notes where the template and Figma limits disagree. Invented limits were removed. The only real limits are testimonial name 22 and faculty link 20.
+- **Docs review fixes.**
+  - Roles: CM review is credited to "Content manager", since the docs name no CM. Crystal is the MM and is now listed as a builder.
+  - Names: Matt writes Nursing, and Debbie and Brian appear without invented initials.
+  - Reviewer and host: "Coe reviewer" replaces the invented reviewer name, and "staging" replaces dev.coe.edu.
+  - Counts: template page counts total 398, Degree Detail is 65, and the approved count is 293.
+  - Smaller fixes: copy is v4 everywhere. Platforms read WordPress and Cascade next, then Drupal. The Washtenaw template alert was removed. The Word export was removed per the 12/10 decision.
+- **Open conflicts for Coe.** Limits differ between the template and Figma. Italic "and" in builder instructions and in Figma. News headline case and date style.

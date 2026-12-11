@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react"
 import { useSearchParams } from "react-router-dom"
 import { ChevronLeft, Lock, FileText } from "lucide-react"
-import { NURSING_PAGE } from "./mockData"
+import { NURSING_PAGE, TEAM } from "./mockData"
 import { CoeDegreeTemplate } from "./coe-template/CoeDegreeTemplate"
 import { ScaledPage } from "./coe-template/ScaledPage"
 import { useDemo, type DemoState } from "./demoStore"
@@ -17,10 +17,10 @@ export function nursingRecord(s: DemoState): PageRecord {
   const status: PageStatus =
     s.stage === "draft" ? "writing" : s.stage === "cm" ? "cm" : s.stage === "client" ? "client" : s.build === "waiting" ? "ready" : s.build
   const activity = [
-    { who: "Amanda G.", what: "Drafted copy v3 in the editor", when: "Dec 8" },
-    s.stage !== "draft" && { who: "Amanda G.", what: "Sent for CM review", when: "Today" },
-    ["client", "approved"].includes(s.stage) && { who: "Crystal W.", what: "Approved as CM", when: "Today" },
-    s.stage === "approved" && { who: "Dr. Jennifer H.", what: "Approved copy v4 with 1 comment", when: "Today" },
+    { who: TEAM.writer, what: "Drafted copy v3 in the editor", when: "Dec 8" },
+    s.stage !== "draft" && { who: TEAM.writer, what: "Sent for CM review", when: "Today" },
+    ["client", "approved"].includes(s.stage) && { who: "Content manager", what: "Approved as CM", when: "Today" },
+    s.stage === "approved" && { who: "Coe reviewer", what: "Approved copy v4 with 1 comment", when: "Today" },
     s.build !== "waiting" && { who: "Katie E.", what: "Built the page in Modern Campus", when: "Today" },
     (s.build === "fix" || s.build === "passed") && { who: "QA", what: "Found 3 differences, sent fixes", when: "Today" },
     s.build === "passed" && { who: "Katie E.", what: "Fixed; QA passed", when: "Today" },
@@ -33,7 +33,7 @@ export function nursingRecord(s: DemoState): PageRecord {
     oldUrl: "/academics/majors-areas-study/nursing",
     newUrl: NURSING_PAGE.newUrl,
     status,
-    owner: "Amanda G.",
+    owner: TEAM.writer,
     updated: "Today",
     version: s.stage === "approved" ? "v4, locked" : "v3, draft",
     activity: activity.reverse(),
@@ -194,7 +194,7 @@ function PageRecordView({ page, demo, onBack, onNavigate }: { page: PageRecord; 
               </div>
               <div className="flex-1 min-w-0 flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 bg-white dark:bg-slate-900 border border-black/[0.06] dark:border-white/[0.08] rounded-md px-2 py-1">
                 <Lock size={10} className="shrink-0" />
-                <span className="truncate">{page.status === "signed-off" ? "coe.edu" : "dev.coe.edu"}{page.newUrl}</span>
+                <span className="truncate">{page.status === "signed-off" ? "coe.edu" : "staging"}{page.newUrl}</span>
               </div>
               <span className="text-[11px] text-slate-400 whitespace-nowrap tabular-nums">{Math.round(scale * 100)}%</span>
             </div>

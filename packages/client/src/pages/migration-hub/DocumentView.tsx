@@ -13,6 +13,7 @@ import { ClipboardPaste, X } from "lucide-react"
 import { FIELDS, SECTIONS, type FieldDef } from "./coe-template/fields"
 import type { ModelSlot } from "./contentModel"
 import type { FieldState } from "./WriterPanel"
+import { BlockAbout, SlotNotes } from "./CoeNotes"
 
 export interface DocRow {
   f: FieldDef
@@ -140,7 +141,12 @@ function Block({
         className={`block w-full resize-none overflow-hidden bg-transparent outline-none placeholder:text-slate-300 dark:placeholder:text-slate-600 ${row.over ? "decoration-red-400 underline decoration-wavy underline-offset-4" : ""} ${blockClass(row.f)} ${accent ? "relative !text-transparent caret-slate-900 dark:caret-white" : ""}`}
       />
       </div>
-      {active && row.slot?.guidance && !locked && <p className="mt-1 text-[11px] leading-relaxed text-slate-400">{row.slot.guidance}</p>}
+      {active && !locked && (
+        <div className="mt-1 flex flex-col gap-1">
+          {row.slot?.guidance && <p className="text-[11px] leading-relaxed text-slate-400">{row.slot.guidance}</p>}
+          <SlotNotes slot={row.slot} compact />
+        </div>
+      )}
     </div>
   )
 }
@@ -274,6 +280,7 @@ export function DocumentView({
                   <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#880011]/80 dark:text-rose-300/80 whitespace-nowrap">{s.title}</span>
                   <span className="h-px flex-1 bg-slate-100 dark:bg-slate-800" />
                 </div>
+                {!locked && <BlockAbout sectionId={s.id} className="mb-1" />}
                 {sec.map(({ r, i }) => (
                   <Block
                     key={r.f.path}

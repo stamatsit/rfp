@@ -15,6 +15,7 @@ import { LEGACY_BLOCKS, LEGACY_BY_PATH, LEGACY_URL, slotFor, useModels, type Mod
 import type { DegreeContent } from "./coe-template/nursingContent"
 import type { TabId } from "./ui"
 import { DocumentView } from "./DocumentView"
+import { BlockAbout, SlotNotes } from "./CoeNotes"
 import { askExpert, clearAsk, useDemo, type Ask } from "./demoStore"
 
 // ── Subject experts ─────────────────────────────────────────────────────────
@@ -314,6 +315,7 @@ export function WriterPanel({
                 </button>
                 {isOpen && (
                   <div className="px-3 pb-3 pt-1 flex flex-col gap-4">
+                    <BlockAbout sectionId={s.id} className="-mt-1" />
                     {sec.map((r) => (
                       <FieldCard key={r.f.path} {...fieldProps(r)} />
                     ))}
@@ -361,6 +363,7 @@ export function WriterPanel({
               Field {activeIdx + 1} of {rows.length}
             </span>
           </div>
+          <BlockAbout sectionId={activeRow.f.section} />
           <FieldCard {...fieldProps(activeRow)} big />
           <div className="flex items-center gap-2">
             <button
@@ -584,6 +587,7 @@ function FieldCard({
       {(active || big) && (
         <div className="flex flex-col gap-2 mt-0.5">
           {guidance && !locked && <p className={`${big ? "text-[12px]" : "text-[11px]"} leading-relaxed text-slate-600 dark:text-slate-400`}>{guidance}</p>}
+          {!locked && <SlotNotes slot={slot} compact={!big} />}
           {slot?.example && big && (
             <p className="text-[12px] leading-relaxed text-slate-500 dark:text-slate-400">
               <span className="font-semibold text-slate-600 dark:text-slate-300">Example: </span>

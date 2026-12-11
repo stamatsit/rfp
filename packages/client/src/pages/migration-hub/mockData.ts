@@ -55,17 +55,16 @@ export const PIPELINE = [
 // ── Sections table ──────────────────────────────────────────────────────────
 
 export const SECTIONS = [
-  { name: "Academic Programs", pages: 65, pct: 72, status: "Template changed", statusColor: "red" as const, owner: "Crystal W." },
+  { name: "Academic Programs", pages: 65, pct: 72, status: "In build", statusColor: "blue" as const, owner: "Crystal W." },
   { name: "Admission & Costs", pages: 28, pct: 88, status: "Needs images", statusColor: "amber" as const, owner: "Katie E." },
-  { name: "Student Life", pages: 42, pct: 100, status: "Signed off", statusColor: "green" as const, owner: "Debbie S." },
-  { name: "About Coe", pages: 36, pct: 54, status: "In build", statusColor: "blue" as const, owner: "Brian M." },
+  { name: "Student Life", pages: 42, pct: 100, status: "Signed off", statusColor: "green" as const, owner: "Debbie" },
+  { name: "About Coe", pages: 36, pct: 54, status: "In build", statusColor: "blue" as const, owner: "Brian" },
   { name: "Athletics & Recreation", pages: 21, pct: 33, status: "Writing", statusColor: "blue" as const, owner: "Amanda G." },
 ]
 
 // ── Needs attention alerts ──────────────────────────────────────────────────
 
-export const ALERTS = [
-  { text: "Program template v2 approved after build. 24 built pages need the update. Tasks created.", severity: "red" as const },
+export const ALERTS: { text: string; severity: "red" | "amber" | "neutral" }[] = [
   { text: "Legacy page changed after content freeze: Nursing Course Requirements. Review the diff.", severity: "amber" as const },
   { text: "3 client comments are missing a screenshot. Client was asked to add them.", severity: "neutral" as const },
 ]
@@ -74,8 +73,8 @@ export const ALERTS = [
 
 export const BUILDERS = [
   { name: "Katie E.", pages: 28, qaPct: 88 },
-  { name: "Debbie S.", pages: 24, qaPct: 83 },
-  { name: "Brian M.", pages: 21, qaPct: 76 },
+  { name: "Debbie", pages: 24, qaPct: 83 },
+  { name: "Brian", pages: 21, qaPct: 76 },
   { name: "Amanda G.", pages: 16, qaPct: 81 },
 ]
 
@@ -356,7 +355,7 @@ export const BUILD_QUEUE = {
   priority: "Academic Programs first",
   columns: {
     readyToBuild: [
-      { title: "Nursing (BSN)", template: "Degree Detail", detail: "Approved copy v3", due: "Due today" },
+      { title: "Nursing (BSN)", template: "Degree Detail", detail: "Approved copy v4", due: "Due today" },
       { title: "History (B.A.)", template: "Degree Detail", detail: "" },
       { title: "Visit Coe", template: "Interior page", detail: "as-is, block map" },
     ],
@@ -413,10 +412,10 @@ export const LAUNCH_SIGNOFFS = [
 
 export const CLIENT_REVIEW = {
   pagesWaiting: 11,
-  totalApproved: 247,
+  totalApproved: 293,
   totalPages: 398,
-  approvedPct: 62,
-  reviewer: "Dr. Jennifer H.",
+  approvedPct: 74,
+  reviewer: "Coe reviewer",
   sections: [
     {
       name: "Academic Programs",
@@ -479,7 +478,7 @@ export const MODEL_PAGES = [
 export const TEAM = {
   migrationManager: "Crystal W.",
   playbookOwner: "Ariel K.",
-  builders: ["Katie E.", "Debbie S.", "Brian M.", "Amanda G."],
+  builders: ["Crystal W.", "Katie E.", "Debbie", "Brian", "Amanda G."],
   writer: "Matt",
 }
 

@@ -28,6 +28,9 @@ import { ViewHeader, Panel, Status, Btn, Stat, Label, type TabId } from "./ui"
 import { SLOT_ICON, counts, designBrief, downloadText, newSlot, uid } from "./template-studio/shared"
 import { Wireframe, WriterView, type Sel } from "./template-studio/Wireframe"
 import { SlotInspector } from "./template-studio/SlotInspector"
+import { BlockLibrary } from "./block-library/BlockLibrary"
+import { COE_TEMPLATE, fieldCount } from "./coeTemplate"
+import { examplesFor } from "./block-library/images"
 
 type Props = { onNavigate: (tab: TabId) => void; notify: (m: string) => void }
 
@@ -46,10 +49,45 @@ export function TemplateStudio({ onNavigate, notify }: Props) {
     window.scrollTo({ top: 0 })
   }
 
+  if (openId === "coe-template") return <BlockLibrary onBack={() => open(null)} onNavigate={onNavigate} notify={notify} />
+
   return model ? (
     <Studio key={model.id} model={model} onBack={() => open(null)} onNavigate={onNavigate} notify={notify} />
   ) : (
     <Library models={models} onOpen={open} notify={notify} />
+  )
+}
+
+// ── Coe Standard Content Template (block library entry) ────────────────────
+
+function CoeTemplateCard({ onOpen }: { onOpen: () => void }) {
+  const blocks = COE_TEMPLATE.blocks.filter((b) => !b.settings)
+  const fields = COE_TEMPLATE.blocks.reduce((n, b) => n + fieldCount(b), 0)
+  const thumbs = ["degree-banner", "program-card-set", "testimonial", "fact-feature"]
+    .map((id) => COE_TEMPLATE.blocks.find((b) => b.id === id))
+    .map((b) => (b ? examplesFor(b)[0] : undefined))
+    .filter((e): e is NonNullable<typeof e> => !!e)
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="w-full text-left mb-4 bg-white dark:bg-slate-900 border border-indigo-500/25 dark:border-indigo-400/25 rounded-xl p-5 flex flex-col md:flex-row gap-5 hover:border-indigo-500/50 hover:shadow-sm transition"
+    >
+      <div className="flex-1 min-w-0 flex flex-col gap-2">
+        <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-indigo-700 dark:text-indigo-300">
+          <LayoutTemplate size={13} aria-hidden /> Coe College · Word template
+        </span>
+        <h2 className="text-base font-semibold text-slate-900 dark:text-white">Coe Standard Content Template</h2>
+        <p className="text-[13px] text-slate-600 dark:text-slate-300">The Word template, block by block. 1 page details set, {blocks.length} blocks.</p>
+        <p className="text-[12px] text-slate-500 dark:text-slate-400 tabular-nums">{fields} fields · Figma frames and the Word doc's examples · Edit, print or download</p>
+        <span className="mt-1 text-[13px] font-medium text-indigo-600 dark:text-indigo-400">Open the block library →</span>
+      </div>
+      <div className="grid grid-cols-2 gap-1.5 md:w-[300px] shrink-0" aria-hidden>
+        {thumbs.map((e) => (
+          <img key={e.src} src={e.src} alt="" className="w-full h-16 object-cover object-top rounded-md border border-black/[0.06]" loading="lazy" />
+        ))}
+      </div>
+    </button>
   )
 }
 
@@ -124,6 +162,8 @@ function Library({ models, onOpen, notify }: { models: ContentModel[]; onOpen: (
           )
         }
       />
+
+      <CoeTemplateCard onOpen={() => onOpen("coe-template")} />
 
       <div className="grid gap-3 sm:grid-cols-2">
         {models.map((m) => {
@@ -373,7 +413,7 @@ function Studio({ model, onBack, onNavigate, notify }: { model: ContentModel; on
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
         <Stat label="Slots" value={c.slots} sub={`${model.sections.length} sections`} />
         <Stat label="Required" value={c.required} sub="writers must fill" />
-        <Stat label="Words on the page" value={`~${c.words}`} sub="at full limits" />
+        <Stat label="Words on the page" value={c.words ? `~${c.words}` : "Open"} sub={c.words ? "at the limits set" : "no paragraph limits set yet"} />
         <Stat label="Used by" value={model.pages} sub={model.pages === 1 ? "page" : "pages"} />
       </div>
 
