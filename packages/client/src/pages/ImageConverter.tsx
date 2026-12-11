@@ -2052,7 +2052,10 @@ export function ImageConverter() {
     }
     fit()
     window.addEventListener("resize", fit)
-    return () => window.removeEventListener("resize", fit)
+    // Chrome above the toolkit can arrive or change height after mount: measure again when it does.
+    const ro = new ResizeObserver(fit)
+    ro.observe(document.body)
+    return () => { window.removeEventListener("resize", fit); ro.disconnect() }
   }, [])
 
   const hasClientSizes = !!toolkit.clientPresets?.presets.length
@@ -2234,7 +2237,7 @@ export function ImageConverter() {
             )}
           </div>
 
-          <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[264px_minmax(0,1fr)_320px]">
+          <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[264px_minmax(0,1fr)_320px] lg:grid-rows-[minmax(0,1fr)]">
             {/* LEFT: where the photo is going */}
             <aside data-tour="sizes" className="tk-panel order-2 lg:order-none bg-white dark:bg-slate-900 border-r border-black/[0.07] dark:border-white/[0.08] lg:overflow-y-auto">
               <div className="px-[18px] pt-[18px] pb-2.5">
@@ -2329,7 +2332,7 @@ export function ImageConverter() {
             </aside>
 
             {/* CENTER: the photo */}
-            <section className="dark tk-stage relative order-1 lg:order-none min-w-0 flex flex-col text-slate-200">
+            <section className="dark tk-stage relative order-1 lg:order-none min-w-0 lg:min-h-0 flex flex-col text-slate-200">
               <div className="relative z-[1] flex-shrink-0 flex justify-center pt-4 px-4">
                       <div data-tour="modes" className="flex gap-0.5 p-1 rounded-xl bg-[#1c1d24]/90 ring-1 ring-white/10 shadow-lg shadow-black/40 backdrop-blur">
                         <button
@@ -2386,7 +2389,7 @@ export function ImageConverter() {
                         </button>
                       </div>
               </div>
-              <div className="relative z-[1] flex-1 min-h-0 flex items-center justify-center px-6 py-5 lg:overflow-auto">
+              <div className="relative z-[1] flex-1 min-h-0 flex [align-items:safe_center] justify-center px-6 py-5 lg:overflow-auto lg:[container-type:size]">
                 <div className="w-full max-w-[980px] flex flex-col items-center">
                   <div key={`${selected.id}:${mode}:${selected.cropApplied ? 1 : 0}`} className="tk-fade w-full flex justify-center [&>div]:max-w-full drop-shadow-[0_28px_40px_rgba(0,0,0,.55)]">
                     {mode === "crop" && !selected.cropApplied ? (
@@ -2395,7 +2398,7 @@ export function ImageConverter() {
                         style={{
                           aspectRatio: `${selected.naturalWidth} / ${selected.naturalHeight}`,
                           minHeight: 200,
-                          maxHeight: "min(64vh, 680px)",
+                          maxHeight: "min(64vh, 680px, calc(100cqh - 76px))",
                         }}
                       >
                         <Cropper
@@ -2413,13 +2416,13 @@ export function ImageConverter() {
                     ) : mode === "erase" ? (
                       <div
                         className="relative flex items-center justify-center"
-                        style={{ maxHeight: "min(64vh, 680px)" }}
+                        style={{ maxHeight: "min(64vh, 680px, calc(100cqh - 76px))" }}
                       >
                         <div
                           className="relative"
                           style={{
                             aspectRatio: `${selected.naturalWidth} / ${selected.naturalHeight}`,
-                            maxHeight: "min(62vh, 660px)",
+                            maxHeight: "min(62vh, 660px, calc(100cqh - 96px))",
                             maxWidth: "100%",
                             boxShadow: "0 0 0 2px rgba(236, 72, 153, 0.4)",
                             borderRadius: 4,
@@ -2487,7 +2490,7 @@ export function ImageConverter() {
                           alt="Preview"
                           className="max-w-full block relative z-[1]"
                           style={{
-                            maxHeight: "min(62vh, 660px)",
+                            maxHeight: "min(62vh, 660px, calc(100cqh - 96px))",
                             ...(selected.cropApplied ? {
                               boxShadow: "inset 0 0 0 2px rgba(16, 185, 129, 0.3)",
                             } : {}),
