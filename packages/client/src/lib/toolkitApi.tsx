@@ -83,3 +83,8 @@ export function takeToolkitFiles(): ToolkitHandoff[] {
 }
 
 export const TOOLKIT_QUEUE_EVENT = QUEUE_EVENT
+
+/** Work in the open toolkit that is not in the library yet, so Sign out can warn first. */
+let toolkitWorkNow = { uploads: 0, edits: 0 }
+export function setToolkitWork(w: { uploads: number; edits: number }) { toolkitWorkNow = w }
+export function toolkitWork() { return toolkitWorkNow }

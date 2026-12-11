@@ -8,7 +8,8 @@ import { StaffRedirect } from "./StaffRedirect"
 import { Navigate, NavLink, Outlet, useLocation, useNavigate, useOutletContext } from "react-router-dom"
 import { ImageDown, Image as ImagesIcon, LogOut } from "lucide-react"
 import { PortalAuthProvider, portalFetch, usePortalAuth } from "@/contexts/PortalAuthContext"
-import { ToolkitApiProvider, PORTAL_HEADERS, queueToolkitFiles, type ToolkitApi, type ToolkitHandoff } from "@/lib/toolkitApi"
+import { ToolkitApiProvider, PORTAL_HEADERS, queueToolkitFiles, toolkitWork, type ToolkitApi, type ToolkitHandoff } from "@/lib/toolkitApi"
+import { confirmDialog } from "@/lib/confirmDialog"
 import { createLibraryClient, type ClientPresets, type LibraryClient } from "@/lib/portalLibrary"
 import { ImageConverter } from "@/pages/ImageConverter"
 import { PortalHelpFab } from "./PortalHelpFab"
@@ -68,7 +69,9 @@ export function PortalShell() {
     libraryName: "My Photos",
     libraryHref: "/portal/photos",
     clientPresets,
-  }), [library, clientPresets])
+    // Each person's unsaved work is kept apart, and apart from the Stamats toolkit in the same browser.
+    sessionKey: user ? `portal:${user.id}` : undefined,
+  }), [library, clientPresets, user])
 
   if (isLoading || (isAuthenticated && !presetsReady)) {
     return (
@@ -110,7 +113,17 @@ export function PortalShell() {
               <span className="hidden sm:block text-[12px] text-slate-500 dark:text-slate-400 truncate max-w-[220px]">{user?.name || user?.email}</span>
               <button
                 type="button"
-                onClick={async () => { await logout(); navigate("/portal/login", { replace: true }) }}
+                onClick={async () => {
+                  const w = toolkitWork()
+                  if (w.uploads || w.edits) {
+                    const parts = [
+                      w.uploads ? `${w.uploads} photo${w.uploads === 1 ? " is" : "s are"} still being saved to My Photos. Signing out now stops ${w.uploads === 1 ? "it" : "them"}.` : "",
+                      w.edits ? `${w.edits} photo${w.edits === 1 ? " has" : "s have"} changes that are not in My Photos yet. They stay in this browser, but your team won't see them until you save.` : "",
+                    ].filter(Boolean)
+                    if (!(await confirmDialog({ title: "Sign out with work not saved?", body: parts.join(" "), confirmLabel: "Sign out anyway" }))) return
+                  }
+                  await logout(); navigate("/portal/login", { replace: true })
+                }}
                 className="flex items-center gap-1.5 text-[12px] font-medium whitespace-nowrap text-slate-600 hover:text-[#C41230] dark:text-slate-300"
               >
                 <LogOut size={14} /> Sign out

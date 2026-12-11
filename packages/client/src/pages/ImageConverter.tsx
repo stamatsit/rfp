@@ -50,8 +50,8 @@ import { HelpCircle, AlertTriangle,
 import { AppHeader } from "@/components/AppHeader"
 import { uniqueFileName } from "@/lib/captureFileName"
 import { SitemapCaptureModal } from "@/components/SitemapCaptureModal"
-import { useToolkitApi, takeToolkitFiles, TOOLKIT_QUEUE_EVENT, type ToolkitHandoff } from "@/lib/toolkitApi"
-import { LIBRARY_MIME, tidyName, type SavedEdits } from "@/lib/portalLibrary"
+import { useToolkitApi, takeToolkitFiles, setToolkitWork, TOOLKIT_QUEUE_EVENT, type ToolkitHandoff } from "@/lib/toolkitApi"
+import { LIBRARY_MAX_BYTES, LIBRARY_MIME, tidyName, type LibraryClient, type SavedEdits } from "@/lib/portalLibrary"
 import { toast } from "@/hooks/useToast"
 import { ToolkitSection } from "@/components/image-toolkit/ToolkitSection"
 import { ToolkitAssistant } from "@/components/image-toolkit/ToolkitAssistant"
@@ -327,15 +327,48 @@ const STORAGE_KEY = "image-converter-session"
 
 const sessionStore = localforage.createInstance({ name: "image-toolkit", storeName: "session" })
 
+type SessionIndex = { v: 2; ids: number[]; selectedId: number | null; quality: number }
+type SessionMeta = Omit<ImageItem, "originalSrc" | "src" | "preBgSrc" | "preEnhanceSrc">
+
+/**
+ * The working session lives in IndexedDB, one record per photo:
+ *   <key>        index (photo ids in order, selection, quality)
+ *   <key>:m:<id> the photo's settings
+ *   <key>:o:<id> the original pixels, written once
+ *   <key>:s:<id> the edited pixels, or null while unedited
+ * Only what changed is written. Rewriting every photo's pixels after each
+ * click froze the editor for about a second per action with camera-sized
+ * photos, and could fail outright with many of them.
+ */
+const sessionWritten = new Map<string, Map<number, { item: ImageItem; src: string }>>()
+
 async function loadSessionAsync(key: string = STORAGE_KEY): Promise<{ images: ImageItem[]; selectedId: number | null; quality: number } | null> {
   try {
-    const data = await sessionStore.getItem<{ images: ImageItem[]; selectedId: number | null; quality: number }>(key)
-    if (!data || !Array.isArray(data.images) || data.images.length === 0) return null
+    const data = await sessionStore.getItem<SessionIndex | { images: ImageItem[]; selectedId: number | null; quality: number }>(key)
+    if (!data) return null
+    let images: ImageItem[]
+    let fromIndex = false
+    if ("v" in data && data.v === 2) {
+      fromIndex = true
+      const list = await Promise.all(data.ids.map(async (id) => {
+        const [meta, original, edited] = await Promise.all([
+          sessionStore.getItem<SessionMeta>(`${key}:m:${id}`),
+          sessionStore.getItem<string>(`${key}:o:${id}`),
+          sessionStore.getItem<string | null>(`${key}:s:${id}`),
+        ])
+        if (!meta || !original) return null
+        return { ...meta, originalSrc: original, src: edited ?? original, preBgSrc: null, preEnhanceSrc: null } as ImageItem
+      }))
+      images = list.filter((x): x is ImageItem => x !== null)
+    } else if ("images" in data && Array.isArray(data.images)) {
+      images = data.images
+    } else return null
+    if (images.length === 0) return null
     // Restore nextId to avoid collisions
-    const maxId = Math.max(...data.images.map((img: ImageItem) => img.id))
+    const maxId = Math.max(...images.map((img: ImageItem) => img.id))
     nextId = maxId + 1
     // Backfill new fields for sessions saved before these existed
-    data.images = data.images.map((img: ImageItem) => ({
+    images = images.map((img: ImageItem) => ({
       bgRemoved: false,
       preBgSrc: null,
       enhanced: false,
@@ -345,26 +378,47 @@ async function loadSessionAsync(key: string = STORAGE_KEY): Promise<{ images: Im
       fixedSize: img.fixedSize ?? false,
       frame: normalizeFrame(img.frame),
     }))
-    return data
+    // Already on disk in this shape: nothing to write until something changes.
+    if (fromIndex) sessionWritten.set(key, new Map(images.map((img) => [img.id, { item: img, src: img.src }])))
+    return { images, selectedId: data.selectedId, quality: data.quality }
   } catch {
     return null
   }
 }
 
 let _saveTimer: ReturnType<typeof setTimeout> | null = null
+let _saveChain: Promise<void> = Promise.resolve()
+
+async function writeSession(images: ImageItem[], selectedId: number | null, quality: number, key: string) {
+  const before = sessionWritten.get(key) ?? new Map<number, { item: ImageItem; src: string }>()
+  const after = new Map<number, { item: ImageItem; src: string }>()
+  for (const img of images) {
+    const was = before.get(img.id)
+    const { originalSrc, src, preBgSrc: _b, preEnhanceSrc: _e, ...meta } = img
+    if (!was) await sessionStore.setItem(`${key}:o:${img.id}`, originalSrc)
+    if (!was || was.src !== src) await sessionStore.setItem(`${key}:s:${img.id}`, src === originalSrc ? null : src)
+    if (!was || was.item !== img) await sessionStore.setItem(`${key}:m:${img.id}`, meta)
+    after.set(img.id, { item: img, src })
+  }
+  const index: SessionIndex = { v: 2, ids: images.map((i) => i.id), selectedId, quality }
+  await sessionStore.setItem(key, index)
+  for (const id of before.keys()) {
+    if (after.has(id)) continue
+    await Promise.all(["m", "o", "s"].map((k) => sessionStore.removeItem(`${key}:${k}:${id}`)))
+  }
+  sessionWritten.set(key, after)
+}
 
 function saveSession(images: ImageItem[], selectedId: number | null, quality: number, key: string = STORAGE_KEY) {
-  // Debounce writes — IndexedDB is async so we batch rapid state changes
   if (_saveTimer) clearTimeout(_saveTimer)
   _saveTimer = setTimeout(() => {
-    if (images.length === 0) {
-      sessionStore.removeItem(key).catch(() => {})
-      return
-    }
-    // Strip undo snapshots — they can be huge and aren't critical to restore
-    const slim = images.map(({ preBgSrc, preEnhanceSrc, ...rest }) => rest)
-    sessionStore.setItem(key, { images: slim, selectedId, quality }).catch(() => {})
-  }, 500)
+    // One write at a time, in order, so a slow write never lands after a newer one.
+    _saveChain = _saveChain.then(() => writeSession(images, selectedId, quality, key)).catch((err) => {
+      console.error("Could not keep the working session:", err)
+      // Rewrite everything next time rather than trust a half-written state.
+      sessionWritten.delete(key)
+    })
+  }, 400)
 }
 
 // Migrate any old localStorage session into IndexedDB (one-time)
@@ -419,6 +473,59 @@ interface ImageItem {
   blockLabel?: string | null
   /** Where the current crop sits on the original photo (original pixels), when that is known. */
   cropRect?: { x: number; y: number; width: number; height: number } | null
+  /** Library mode: the original's trip to the library. Photos are saved as soon as they are added. */
+  libraryState?: "saving" | "saved" | "failed" | null
+  /** Library mode: editSig() when this photo last matched what is in the library. */
+  savedSig?: string | null
+}
+
+/** What a library save captures for one photo. A difference from savedSig means unsaved changes. */
+function editSig(img: ImageItem): string {
+  return [
+    img.src.length, img.src.slice(-48), img.outputWidth, img.outputHeight, img.fixedSize, img.cropApplied,
+    img.fileName, img.blockLabel ?? "", img.altText ?? "", JSON.stringify(normalizeFrame(img.frame)),
+  ].join("|")
+}
+
+// Originals on their way to the library. Module level, so an upload started
+// before the user switched to My Photos still finishes and is not repeated.
+const originalUploads = new Map<string, Promise<string>>()
+const originalDone = new Map<string, string>()
+const uploadQueue: Array<() => Promise<void>> = []
+let uploadsActive = 0
+function pumpUploads() {
+  while (uploadsActive < 3 && uploadQueue.length) {
+    const job = uploadQueue.shift()!
+    uploadsActive++
+    void job().finally(() => { uploadsActive--; pumpUploads() })
+  }
+}
+function queueOriginal(key: string, lib: LibraryClient, fileName: string, source: Blob | string, width: number | null, height: number | null): Promise<string> {
+  const running = originalUploads.get(key)
+  if (running) return running
+  const p = new Promise<string>((resolve, reject) => {
+    uploadQueue.push(async () => {
+      try {
+        let blob: Blob
+        let w = width, h = height
+        if (typeof source !== "string" && LIBRARY_MIME.has((source.type || "").toLowerCase()) && source.size <= LIBRARY_MAX_BYTES) blob = source
+        else {
+          const r = await libraryBlob(typeof source === "string" ? source : await readAsDataURL(source))
+          blob = r.blob; w = r.width; h = r.height
+        }
+        const id = await lib.saveFile(blob, fileName, { role: "original", width: w, height: h })
+        originalDone.set(key, id)
+        resolve(id)
+      } catch (err) {
+        reject(err instanceof Error ? err : new Error("Save failed"))
+      } finally {
+        originalUploads.delete(key)
+      }
+    })
+    pumpUploads()
+  })
+  originalUploads.set(key, p)
+  return p
 }
 
 type Mode = "convert" | "crop" | "erase"
@@ -498,7 +605,17 @@ export function ImageConverter() {
   useEffect(() => {
     loadSessionAsync(sessionKey).then((data) => {
       if (data) {
-        setImages(data.images)
+        // Originals still on their way when the page was left: pick up where they were.
+        const lib = libraryRef.current
+        const images = data.images.map((img) => {
+          if (!lib || img.libraryId || img.libraryState !== "saving") return img
+          const k = `${sessionKey}#${img.id}`
+          const done = originalDone.get(k)
+          if (done) return { ...img, libraryId: done, libraryState: "saved" as const }
+          watchOriginal(img.id, img.fileName, queueOriginal(k, lib, img.fileName, img.originalSrc, null, null))
+          return img
+        })
+        setImages(images)
         setSelectedId(data.selectedId)
         setQuality(data.quality)
       }
@@ -607,6 +724,33 @@ export function ImageConverter() {
 
   // ---- File loading ----
 
+  // ---- Library: every photo added is saved straight away ----
+  const libraryRef = useRef(library)
+  libraryRef.current = library
+  const sessionKeyRef = useRef(sessionKey)
+  sessionKeyRef.current = sessionKey
+  const watchOriginal = useCallback((id: number, fileName: string, p: Promise<string>) => {
+    p.then(
+      (libraryId) => updateImage(id, { libraryId, libraryState: "saved" }),
+      (err) => {
+        console.error(`Saving ${fileName} failed:`, err)
+        updateImage(id, { libraryState: "failed" })
+        toast.error(`${fileName} was not saved to ${libraryNameRef.current}. Select it and press Retry.`)
+      },
+    )
+  }, [updateImage])
+  const libraryNameRef = useRef(libraryName)
+  libraryNameRef.current = libraryName
+  const saveOriginalNow = useCallback((id: number, fileName: string, source: Blob | string, width: number | null, height: number | null) => {
+    const lib = libraryRef.current
+    if (!lib) return
+    watchOriginal(id, fileName, queueOriginal(`${sessionKeyRef.current}#${id}`, lib, fileName, source, width, height))
+  }, [watchOriginal])
+  const retryOriginal = (img: ImageItem) => {
+    updateImage(img.id, { libraryState: "saving" })
+    saveOriginalNow(img.id, img.fileName, img.originalSrc, null, null)
+  }
+
   const addFiles = useCallback(
     (files: FileList | File[]) => {
       // HEIC/HEIF often arrive with an empty file.type, so keep them by extension too.
@@ -670,7 +814,12 @@ export function ImageConverter() {
                   frame: loadLastFrame(),
                   fixedSize: false,
                 }
+                if (libraryRef.current) {
+                  item.libraryState = "saving"
+                  item.savedSig = editSig(item)
+                }
                 setImages((prev) => [...prev, item])
+                if (libraryRef.current) saveOriginalNow(id, fileName, blob, img.naturalWidth, img.naturalHeight)
                 // Auto-select the first new image
                 if (id === firstNewId) {
                   setSelectedId(id)
@@ -688,7 +837,7 @@ export function ImageConverter() {
           })
       })
     },
-    []
+    [saveOriginalNow]
   )
 
   const resetCropState = () => {
@@ -707,7 +856,7 @@ export function ImageConverter() {
     const src = workingSrc ?? originalSrc
     const shown = await createImage(src)
     const e = lib.edits ?? null
-    return {
+    const item: ImageItem = {
       id: nextId++,
       fileName: e?.fileName ?? h.file.name,
       originalFormat: getFileExtension(h.file.name),
@@ -729,7 +878,10 @@ export function ImageConverter() {
       fixedSize: e?.fixedSize ?? false,
       libraryId: lib.photoId,
       blockLabel: e?.blockLabel ?? null,
+      libraryState: "saved",
     }
+    item.savedSig = editSig(item)
+    return item
   }, [])
 
   // Files handed in by the portal shell ("Open in toolkit"). Drain the queue
@@ -1060,10 +1212,14 @@ export function ImageConverter() {
     if (!library) throw new Error("Saving isn't available here")
     let libraryId = img.libraryId ?? null
     if (!libraryId) {
+      const k = `${sessionKey}#${img.id}`
+      libraryId = originalDone.get(k) ?? (await originalUploads.get(k)?.catch(() => null)) ?? null
+    }
+    if (!libraryId) {
       const orig = await libraryBlob(img.originalSrc)
       libraryId = await library.saveFile(orig.blob, img.fileName, { role: "original", width: orig.width, height: orig.height })
       // Remember it straight away, so a failure below never stores the original twice.
-      updateImage(img.id, { libraryId })
+      updateImage(img.id, { libraryId, libraryState: "saved" })
     }
     const hasWorking = img.src !== img.originalSrc
     if (hasWorking) {
@@ -1094,7 +1250,7 @@ export function ImageConverter() {
       width: layout?.fileWidth ?? img.outputWidth, height: layout?.fileHeight ?? img.outputHeight,
       clearWorking: !hasWorking,
     })
-    updateImage(img.id, { converted: true, convertedSize: blob.size })
+    updateImage(img.id, { converted: true, convertedSize: blob.size, libraryState: "saved", savedSig: editSig(img) })
     return { libraryId, size: blob.size }
   }
 
@@ -1112,14 +1268,42 @@ export function ImageConverter() {
     }
   }
 
+  type WorkState = "saving" | "failed" | "unsaved" | "saved"
+  const workStateOf = (img: ImageItem): WorkState | null => {
+    if (!library) return null
+    if (img.libraryState === "saving") return "saving"
+    if (img.libraryState === "failed" && !img.libraryId) return "failed"
+    if (!img.libraryId || img.savedSig !== editSig(img)) return "unsaved"
+    return "saved"
+  }
+  const needsSave = (img: ImageItem) => { const w = workStateOf(img); return w === "unsaved" || w === "failed" }
+  const work = useMemo(() => {
+    const c = { saving: 0, failed: 0, unsaved: 0, saved: 0, inLibrary: 0 }
+    if (library) for (const img of images) { const w = workStateOf(img); if (w) c[w]++; if (img.libraryId) c.inLibrary++ }
+    return c
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [images, library])
+  // Tell the portal shell, so Sign out can warn, and the browser, so closing the tab can.
+  useEffect(() => {
+    setToolkitWork({ uploads: work.saving, edits: work.unsaved + work.failed })
+    return () => setToolkitWork({ uploads: 0, edits: 0 })
+  }, [work])
+  useEffect(() => {
+    if (!library || work.saving + work.unsaved + work.failed === 0) return
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = "" }
+    window.addEventListener("beforeunload", warn)
+    return () => window.removeEventListener("beforeunload", warn)
+  }, [library, work])
+
   const handleSaveAllToLibrary = async () => {
-    if (!library || images.length === 0) return
+    const todo = images.filter(needsSave)
+    if (!library || todo.length === 0) return
     setSavingToLibrary(true)
     setConvertProgress(0)
     const failed: string[] = []
     try {
-      for (let i = 0; i < images.length; i++) {
-        const img = images[i]!
+      for (let i = 0; i < todo.length; i++) {
+        const img = todo[i]!
         try {
           await saveItemToLibrary(img)
         } catch (err) {
@@ -1129,7 +1313,7 @@ export function ImageConverter() {
         setConvertProgress(i + 1)
       }
       if (failed.length) toast.error(`These could not be saved: ${failed.join(", ")}`)
-      else toast.success(`Saved ${images.length} to ${libraryName}`)
+      else toast.success(`Saved ${todo.length} to ${libraryName}`)
     } finally {
       setSavingToLibrary(false)
       setConvertProgress(0)
@@ -2405,12 +2589,30 @@ export function ImageConverter() {
                             Converted {selected.convertedSize ? formatBytes(selected.convertedSize) : ""}
                           </span>
                         )}
-              {library && selected.libraryId && (
-                <span className="flex items-center gap-1 text-[12px] text-slate-500 dark:text-slate-400">
-                  <Check size={13} className="text-slate-900" />
-                  In {libraryName}
-                </span>
-              )}
+              {library && (() => {
+                const w = workStateOf(selected)
+                if (w === "saving") return (
+                  <span data-work="saving" className="flex items-center gap-1.5 text-[12px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                    <Loader2 size={13} className="animate-spin" /> Saving to {libraryName}...
+                  </span>
+                )
+                if (w === "failed") return (
+                  <span data-work="failed" className="flex items-center gap-1.5 text-[12px] text-amber-700 dark:text-amber-300 whitespace-nowrap">
+                    <AlertCircle size={13} /> Not saved
+                    <button type="button" onClick={() => retryOriginal(selected)} className="font-semibold underline underline-offset-2">Retry</button>
+                  </span>
+                )
+                if (w === "unsaved") return (
+                  <span data-work="unsaved" className="flex items-center gap-1.5 text-[12px] font-medium text-[#a50e27] dark:text-rose-300 whitespace-nowrap">
+                    <span className="w-2 h-2 rounded-full bg-[#C41230]" /> Unsaved changes
+                  </span>
+                )
+                return (
+                  <span data-work="saved" className="flex items-center gap-1 text-[12px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                    <Check size={13} className="text-emerald-600" /> Saved in {libraryName}
+                  </span>
+                )
+              })()}
             </div>
             <div className="flex-1" />
             <div className="flex items-center gap-1">
@@ -2986,6 +3188,21 @@ export function ImageConverter() {
                           >
                             <X size={10} className="text-white" />
                           </button>
+                          {(() => {
+                            const w = workStateOf(img)
+                            if (!w) return null
+                            const look = {
+                              saving: { t: `Saving to ${libraryName}`, c: "bg-black/60", i: <Loader2 size={9} className="text-white animate-spin" strokeWidth={3} /> },
+                              failed: { t: `Not saved to ${libraryName}. Select it and press Retry.`, c: "bg-amber-500", i: <AlertCircle size={9} className="text-white" strokeWidth={3} /> },
+                              unsaved: { t: "Unsaved changes", c: "bg-[#C41230] ring-2 ring-white", i: null },
+                              saved: { t: `Saved in ${libraryName}`, c: "bg-emerald-600", i: <Check size={9} className="text-white" strokeWidth={3} /> },
+                            }[w]
+                            return (
+                              <div data-thumb-work={w} title={look.t} aria-label={look.t} className={`absolute bottom-[18px] left-1 ${w === "unsaved" ? "w-2.5 h-2.5" : "w-4 h-4"} rounded-full ${look.c} flex items-center justify-center`}>
+                                {look.i}
+                              </div>
+                            )
+                          })()}
                           {isFrameActive(img.frame) && (
                             <div
                               title="Border or shadow on"
@@ -2995,7 +3212,7 @@ export function ImageConverter() {
                             </div>
                           )}
                           {img.fileName.includes("-mobile") && (
-                            <div className="absolute bottom-[18px] left-1 px-1 py-px rounded bg-[#0c0e13]/80 text-[7px] font-bold text-white leading-tight">
+                            <div className={`absolute bottom-[18px] ${library ? "left-[22px]" : "left-1"} px-1 py-px rounded bg-[#0c0e13]/80 text-[7px] font-bold text-white leading-tight`}>
                               M
                             </div>
                           )}
@@ -3023,6 +3240,27 @@ export function ImageConverter() {
                         onChange={handleFileChange}
                         className="hidden"
                       />
+                      {library && images.length > 0 && (
+                        <div data-work-summary className="flex-shrink-0 ml-2 pl-4 border-l border-white/10 flex items-center gap-3 text-[12px] text-white/70 whitespace-nowrap">
+                          <span>
+                            {work.saving > 0
+                              ? <span className="inline-flex items-center gap-1.5"><Loader2 size={12} className="animate-spin" /> Saving {work.saving} to {libraryName}...</span>
+                              : <span className="inline-flex items-center gap-1.5"><Check size={12} className="text-emerald-400" /> {work.inLibrary} in {libraryName}</span>}
+                            {work.unsaved > 0 && <span className="text-white"> · {work.unsaved} with unsaved changes</span>}
+                            {work.failed > 0 && <span className="text-amber-300"> · {work.failed} not saved</span>}
+                          </span>
+                          {work.unsaved + work.failed > 0 && (
+                            <button
+                              type="button"
+                              onClick={work.unsaved + work.failed === 1 && selected && needsSave(selected) ? handleSaveToLibrary : handleSaveAllToLibrary}
+                              disabled={savingToLibrary || converting}
+                              className="h-7 px-3 rounded-lg text-[12px] font-semibold text-white bg-[#C41230] hover:bg-[#a50e27] disabled:opacity-60"
+                            >
+                              {savingToLibrary ? "Saving..." : work.unsaved + work.failed === 1 ? "Save" : `Save all ${work.unsaved + work.failed}`}
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
               </div>
             </section>
@@ -3624,7 +3862,7 @@ export function ImageConverter() {
                         </Button>
                       )}
 
-                      {library && images.length > 1 && (
+                      {library && work.unsaved + work.failed > 1 && (
                         <Button
                           onClick={handleSaveAllToLibrary}
                           disabled={savingToLibrary || converting}
@@ -3633,7 +3871,7 @@ export function ImageConverter() {
                         >
                           <span className="flex items-center gap-2">
                             <Save size={15} />
-                            {savingToLibrary ? `Saving ${convertProgress}/${images.length}...` : `Save all ${images.length} to ${libraryName}`}
+                            {savingToLibrary ? `Saving ${convertProgress}/${work.unsaved + work.failed}...` : `Save all ${work.unsaved + work.failed} changes to ${libraryName}`}
                           </span>
                         </Button>
                       )}
@@ -3849,7 +4087,13 @@ export function ImageConverter() {
                   <Upload size={22} strokeWidth={1.8} />
                 </div>
                 <h2 className="text-[20px] tracking-[-0.025em] font-semibold text-[#0c0e13] dark:text-white">Drop photos here</h2>
-                <p className="text-[13.5px] text-slate-500 dark:text-slate-400 mt-1 mb-5">JPEG, PNG, WebP, HEIC or GIF. Add several at once.</p>
+                {library ? (
+                  <p className="text-[13.5px] text-slate-500 dark:text-slate-400 mt-1 mb-5 max-w-[380px] mx-auto">
+                    <span className="font-medium text-slate-700 dark:text-slate-200">Each photo is saved to {libraryName} as soon as you add it.</span> JPEG, PNG, WebP, HEIC or GIF, several at once.
+                  </p>
+                ) : (
+                  <p className="text-[13.5px] text-slate-500 dark:text-slate-400 mt-1 mb-5">JPEG, PNG, WebP, HEIC or GIF. Add several at once.</p>
+                )}
                 <span className="inline-flex items-center h-10 px-5 rounded-[11px] bg-gradient-to-b from-[#23252e] to-[#0c0e13] dark:from-white dark:to-slate-200 text-white dark:text-slate-900 text-[13.5px] font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,.14),0_8px_18px_-8px_rgba(12,14,19,.6)]">Choose from your computer</span>
               </div>
             </div>
