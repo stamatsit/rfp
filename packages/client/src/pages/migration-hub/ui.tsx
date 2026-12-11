@@ -4,7 +4,7 @@
  */
 import type { ReactNode } from "react"
 
-export type TabId = "process" | "overview" | "editor" | "client" | "queue" | "rulebook" | "qa" | "launch"
+export type TabId = "process" | "overview" | "pages" | "editor" | "client" | "queue" | "rulebook" | "qa" | "launch"
 
 export type Tone = "green" | "amber" | "red" | "blue" | "gray"
 
@@ -89,7 +89,7 @@ export function Btn({
   return (
     <button
       {...rest}
-      className={`inline-flex items-center justify-center gap-1.5 text-[13px] font-medium px-3 py-1.5 rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed ${BTN[kind]} ${className}`}
+      className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap text-[13px] font-medium px-3 py-1.5 rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed ${BTN[kind]} ${className}`}
     >
       {children}
     </button>

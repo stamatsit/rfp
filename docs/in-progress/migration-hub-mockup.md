@@ -84,3 +84,16 @@ Eric found the prototype "a tad overwhelming". Redesigned against the AOS UI ref
 - One visual language in `ui.tsx`: hairline Panel, status as dot plus word (PandaDoc), indigo only on the primary action. No coloured callout boxes.
 - Overview: Supabase metric tiles plus one Needs attention list. Build: HubSpot board with the packet as a side record. QA: Spellbook issues first, passing checks folded. Launch: Squarespace grouped checklist plus one go-live card. Client review: Aboard document approval. Rulebook: Resend ask box plus docs-style rule list. How it works: Mercury numbered steps.
 - The copy editor demo (live edits, checks, fixes, sign-off flow, reset) is unchanged in behaviour.
+
+## Connected demo and Pages registry (2026-12-10)
+
+Still a prototype: sample Coe data, no backend, nothing writes to the DB.
+
+- One shared demo state (`demoStore.ts`, sessionStorage `migration-hub:demo:v2`) drives every view, so one page (Nursing BSN) can be walked end to end: write and fix checks, CM approves, client approves in the portal, build, QA sends fixes, fix and pass.
+- `DemoGuide.tsx` in the sidebar tracks those 6 steps with "Go there" and Reset demo.
+- Client review renders the real template (`ScaledPage.tsx`) with a Compare view against the legacy text. Approve or request changes from there; the editor no longer approves on the client's behalf.
+- Build and QA react to the state: locked or empty before approval, then Mark built, Send fixes, Fixes done, passed. Overview's built count goes up by one.
+- Pages view (`PagesView.tsx`, `pages.tsx`): filter chips, a table, and a record view with a browser-chrome preview, Details, and an Activity tab. Deep link `?tab=pages&page=<id>`.
+- Two more Figma templates: Directory Detail (1:2070) and News Article (1:1539), filled with real coe.edu faculty and news text. Lucide icons stand in for Font Awesome.
+- The Browser title field was removed from the build packet, because the template has no slot for it.
+- The Rulebook works locally: ask (keyword match), open questions, log a decision. Launch downloads real CSV, .htaccess and nginx redirect files.

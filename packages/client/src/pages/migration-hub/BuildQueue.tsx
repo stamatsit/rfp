@@ -1,7 +1,7 @@
-import { useState } from "react"
 import facultyMentoring from "./assets/faculty-mentoring.jpg"
 import studentsBellArch from "./assets/students-bell-arch.jpg"
-import { BUILD_QUEUE, RULEBOOK_RULES, NURSING_ACCORDION_HTML } from "./mockData"
+import { BUILD_QUEUE, RULEBOOK_RULES, NURSING_ACCORDION_HTML, QA_FIELDS } from "./mockData"
+import { useDemo, setDemo } from "./demoStore"
 import { Panel, ViewHeader, Status, Btn, Label, type TabId } from "./ui"
 
 // Pattern: HubSpot deals board (stage columns with counts) with a folk-style side record for the selected card.
@@ -30,9 +30,44 @@ function Card({ children, active, className = "" }: { children: React.ReactNode;
   )
 }
 
-export function BuildQueue({ copyToClipboard, onNavigate }: { copyToClipboard: (text: string, label: string) => void; onNavigate: (tab: TabId) => void }) {
-  const [markedBuilt, setMarkedBuilt] = useState(false)
+const em = (t: string) => t.replace(/\*([^*]+)\*/g, "<em>$1</em>")
+const FIXES = QA_FIELDS.filter((f) => f.result !== "match")
+
+export function BuildQueue({
+  copyToClipboard,
+  onNavigate,
+  notify,
+}: {
+  copyToClipboard: (text: string, label: string) => void
+  onNavigate: (tab: TabId) => void
+  notify: (m: string) => void
+}) {
+  const { content, stage, build } = useDemo()
   const q = BUILD_QUEUE
+  const approved = stage === "approved"
+  const others = q.columns.readyToBuild.filter((p) => p.title !== "Nursing (BSN)")
+
+  const nursingCard = (extra: React.ReactNode) => (
+    <Card active>
+      <p className="text-[13px] font-medium text-slate-900 dark:text-white">Nursing (BSN)</p>
+      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Degree Detail</p>
+      {extra}
+    </Card>
+  )
+
+  const markBuilt = () => {
+    setDemo({ build: "built" })
+    notify("Marked built. QA is crawling the dev page")
+  }
+  const fixesDone = () => {
+    setDemo({ build: "passed" })
+    notify("Fixes done. QA re-ran: all checks pass")
+  }
+
+  const fixCount = q.columns.fixRequested.length + (build === "fix" ? 1 : 0)
+  const inBuildCount = q.columns.inBuild.length + (build === "built" ? 1 : 0)
+  const passedCount = q.columns.passedToday.length + (build === "passed" ? 1 : 0)
+  const readyCount = others.length + (build === "waiting" ? 1 : 0)
 
   return (
     <div>
@@ -40,17 +75,25 @@ export function BuildQueue({ copyToClipboard, onNavigate }: { copyToClipboard: (
 
       <div className="grid xl:grid-cols-[1fr_380px] gap-6 items-start">
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-          <Column title="Ready" count={q.columns.readyToBuild.length}>
-            {q.columns.readyToBuild.map((p, i) => (
-              <Card key={p.title} active={i === 0}>
+          <Column title="Ready" count={readyCount}>
+            {build === "waiting" &&
+              nursingCard(
+                approved ? (
+                  <Status tone="red" className="mt-1.5 !text-xs">Due today</Status>
+                ) : (
+                  <Status tone="gray" className="mt-1.5 !text-xs">Waiting on approval</Status>
+                ),
+              )}
+            {others.map((p) => (
+              <Card key={p.title}>
                 <p className="text-[13px] font-medium text-slate-900 dark:text-white">{p.title}</p>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{p.template}</p>
-                {p.due && <Status tone="red" className="mt-1.5 !text-xs">{p.due}</Status>}
               </Card>
             ))}
           </Column>
 
-          <Column title="In build" count={q.columns.inBuild.length}>
+          <Column title="In build or QA" count={inBuildCount}>
+            {build === "built" && nursingCard(<Status tone="blue" className="mt-1.5 !text-xs">Built, in QA</Status>)}
             {q.columns.inBuild.map((p) => (
               <Card key={p.title}>
                 <p className="text-[13px] font-medium text-slate-900 dark:text-white">{p.title}</p>
@@ -62,19 +105,18 @@ export function BuildQueue({ copyToClipboard, onNavigate }: { copyToClipboard: (
             ))}
           </Column>
 
-          <Column title="Fix requested" count={q.columns.fixRequested.length}>
+          <Column title="Fix requested" count={fixCount}>
+            {build === "fix" && nursingCard(<Status tone="red" className="mt-1.5 !text-xs">{FIXES.length} fixes from QA</Status>)}
             {q.columns.fixRequested.map((p) => (
               <Card key={p.title}>
                 <p className="text-[13px] font-medium text-slate-900 dark:text-white">{p.title}</p>
                 <p className="mt-1 flex gap-1.5 text-xs text-slate-600 dark:text-slate-400"><span className="mt-[5px] size-1.5 rounded-full bg-red-500 shrink-0" />{p.detail}</p>
-                <button onClick={() => onNavigate("qa")} className="block text-xs font-medium text-indigo-600 dark:text-indigo-400 mt-1.5 hover:underline">
-                  Open QA
-                </button>
               </Card>
             ))}
           </Column>
 
-          <Column title="Passed today" count={q.columns.passedToday.length}>
+          <Column title="Passed today" count={passedCount}>
+            {build === "passed" && nursingCard(<Status tone="green" className="mt-1.5 !text-xs">QA passed</Status>)}
             {q.columns.passedToday.map((t) => (
               <Card key={t}>
                 <p className="text-[13px] text-slate-500 dark:text-slate-400">{t}</p>
@@ -88,22 +130,50 @@ export function BuildQueue({ copyToClipboard, onNavigate }: { copyToClipboard: (
           <div className="px-5 py-4 border-b border-black/[0.06] dark:border-white/[0.08] flex justify-between items-start gap-3">
             <div className="min-w-0">
               <h2 className="text-[15px] font-semibold text-slate-900 dark:text-white">Nursing (BSN)</h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">/what-can-i-study/nursing &middot; copy v3, locked</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                /what-can-i-study/nursing &middot; {approved ? "copy v4, locked" : "copy not approved yet"}
+              </p>
             </div>
-            {markedBuilt ? (
-              <Status tone="green">Built</Status>
+            {!approved ? (
+              <Btn kind="primary" disabled title="The client has not approved the copy yet">Mark built</Btn>
+            ) : build === "waiting" ? (
+              <Btn kind="primary" onClick={markBuilt}>Mark built</Btn>
+            ) : build === "built" ? (
+              <Btn kind="primary" onClick={() => onNavigate("qa")}>Open QA</Btn>
+            ) : build === "fix" ? (
+              <Btn kind="primary" onClick={fixesDone}>Fixes done</Btn>
             ) : (
-              <Btn kind="primary" onClick={() => setMarkedBuilt(true)}>
-                Mark built
-              </Btn>
+              <Status tone="green">QA passed</Status>
             )}
           </div>
+
+          {!approved && (
+            <p className="px-5 py-3 text-xs text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/40 border-b border-black/[0.06] dark:border-white/[0.08]">
+              Build opens when the client approves the copy. Until then the fields below are the current draft.
+            </p>
+          )}
+
+          {build === "fix" && (
+            <div className="px-5 py-4 border-b border-black/[0.06] dark:border-white/[0.08]">
+              <Label className="mb-2">Fixes from QA</Label>
+              <ul className="flex flex-col gap-2">
+                {FIXES.map((f) => (
+                  <li key={f.field} className="text-[13px] flex gap-2">
+                    <span className="mt-[7px] size-1.5 rounded-full bg-red-500 shrink-0" />
+                    <span><span className="font-medium text-slate-900 dark:text-white">{f.field}:</span> <span className="text-slate-600 dark:text-slate-400">{f.detail}</span></span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           <div className="px-5 py-4 flex flex-col gap-5">
             <div className="flex flex-col gap-2">
               <Label>Fields</Label>
-              <BuildField label="Browser title" value="Nursing (BSN) | Coe College" onCopy={copyToClipboard} />
-              <BuildField label="Accordion block" value="Heading, description, 4 items" copyValue={NURSING_ACCORDION_HTML} onCopy={copyToClipboard} isHtml />
+              <BuildField label="Banner H1" value={content.banner.h1.replace(/\*/g, "")} copyValue={em(content.banner.h1)} onCopy={copyToClipboard} isHtml />
+              <BuildField label="Intro H2" value={content.intro.h2.replace(/\*/g, "")} copyValue={em(content.intro.h2)} onCopy={copyToClipboard} isHtml />
+              <BuildField label="Intro body" value={content.intro.body} onCopy={copyToClipboard} />
+              <BuildField label="Accordion block" value={`Heading, description, ${content.learn.items.length} items`} copyValue={NURSING_ACCORDION_HTML} onCopy={copyToClipboard} isHtml />
             </div>
 
             <div className="flex flex-col gap-2">

@@ -9,10 +9,11 @@ import {
   BookOpen,
   ClipboardCheck,
   Rocket,
+  Files,
 } from "lucide-react"
 import { AppHeader } from "@/components/AppHeader"
 import { useDocumentTitle } from "@/hooks/useDocumentTitle"
-import { COE_PROJECT } from "./mockData"
+import { COE_PROJECT, CLIENT_REVIEW } from "./mockData"
 import { ProcessMap } from "./ProcessMap"
 import { ProjectHub } from "./ProjectHub"
 import { CopyEditor } from "./CopyEditor"
@@ -21,19 +22,27 @@ import { BuildQueue } from "./BuildQueue"
 import { RulebookHelp } from "./RulebookHelp"
 import { QAReport } from "./QAReport"
 import { LaunchCenter } from "./LaunchCenter"
+import { PagesView } from "./PagesView"
 import type { TabId } from "./ui"
+import { DemoGuide } from "./DemoGuide"
+import { useDemo } from "./demoStore"
 
 type NavItem = { id: TabId; label: string; icon: typeof Map; count?: number }
 
 const NAV: { group?: string; items: NavItem[] }[] = [
-  { items: [{ id: "overview", label: "Overview", icon: LayoutDashboard }] },
+  {
+    items: [
+      { id: "overview", label: "Overview", icon: LayoutDashboard },
+      { id: "pages", label: "Pages", icon: Files },
+    ],
+  },
   {
     group: "Workflow",
     items: [
       { id: "editor", label: "Write", icon: FileEdit },
-      { id: "client", label: "Client review", icon: Users, count: 11 },
-      { id: "queue", label: "Build", icon: Hammer, count: 3 },
-      { id: "qa", label: "QA", icon: ClipboardCheck, count: 3 },
+      { id: "client", label: "Client review", icon: Users },
+      { id: "queue", label: "Build", icon: Hammer },
+      { id: "qa", label: "QA", icon: ClipboardCheck },
       { id: "launch", label: "Launch", icon: Rocket },
     ],
   },
@@ -62,6 +71,13 @@ function useCoePreviewFonts() {
 }
 
 export function MigrationHub() {
+  const demo = useDemo()
+  // Live counts in the sidebar follow the demo page.
+  const liveCount: Partial<Record<TabId, number>> = {
+    queue: 3 + (demo.stage === "approved" && demo.build === "waiting" ? 1 : 0) + (demo.build === "fix" ? 1 : 0),
+    qa: demo.build === "built" ? 3 : 0,
+    client: CLIENT_REVIEW.pagesWaiting - (demo.stage === "client" ? 0 : 1),
+  }
   useDocumentTitle("Migration Hub")
   useCoePreviewFonts()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -98,7 +114,7 @@ export function MigrationHub() {
 
       <div className="flex-1 flex w-full max-w-[1440px] mx-auto">
         {/* Sidebar: project, then the workflow in order, then reference */}
-        <aside className="hidden md:flex w-56 shrink-0 flex-col gap-5 px-3 py-6 border-r border-black/[0.06] dark:border-white/[0.08] sticky top-[57px] self-start h-[calc(100vh-57px)]">
+        <aside className="hidden md:flex w-56 shrink-0 flex-col gap-5 px-3 py-6 border-r border-black/[0.06] dark:border-white/[0.08] sticky top-[57px] self-start h-[calc(100vh-57px)] overflow-y-auto">
           <div className="px-2">
             <p className="text-sm font-semibold text-slate-900 dark:text-white">{COE_PROJECT.name}</p>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{COE_PROJECT.cms}</p>
@@ -126,14 +142,14 @@ export function MigrationHub() {
                     >
                       <Icon size={15} strokeWidth={active ? 2.25 : 1.75} className={active ? "text-indigo-600 dark:text-indigo-400" : ""} />
                       <span className="flex-1 text-left">{t.label}</span>
-                      {t.count != null && <span className="text-[11px] tabular-nums text-slate-400 dark:text-slate-500">{t.count}</span>}
+                      {(liveCount[t.id] ?? t.count) ? <span className="text-[11px] tabular-nums text-slate-400 dark:text-slate-500">{liveCount[t.id] ?? t.count}</span> : null}
                     </button>
                   )
                 })}
               </div>
             ))}
           </nav>
-          <p className="mt-auto px-2 text-[11px] text-slate-400 dark:text-slate-500">Prototype with sample data</p>
+          <DemoGuide tab={tab} onNavigate={setTab} notify={setToastMsg} />
         </aside>
 
         <main className="flex-1 min-w-0 px-4 sm:px-8 py-6">
@@ -152,11 +168,12 @@ export function MigrationHub() {
           <div key={tab} className="animate-fade-in">
             {tab === "process" && <ProcessMap onNavigate={setTab} />}
             {tab === "overview" && <ProjectHub onNavigate={setTab} />}
+            {tab === "pages" && <PagesView onNavigate={setTab} />}
             {tab === "editor" && <CopyEditor copyToClipboard={copyToClipboard} notify={setToastMsg} onNavigate={setTab} />}
-            {tab === "client" && <ClientReview />}
-            {tab === "queue" && <BuildQueue copyToClipboard={copyToClipboard} onNavigate={setTab} />}
+            {tab === "client" && <ClientReview notify={setToastMsg} onNavigate={setTab} />}
+            {tab === "queue" && <BuildQueue copyToClipboard={copyToClipboard} onNavigate={setTab} notify={setToastMsg} />}
             {tab === "rulebook" && <RulebookHelp />}
-            {tab === "qa" && <QAReport onNavigate={setTab} />}
+            {tab === "qa" && <QAReport onNavigate={setTab} notify={setToastMsg} />}
             {tab === "launch" && <LaunchCenter />}
           </div>
         </main>

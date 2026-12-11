@@ -1,5 +1,6 @@
 import { useState } from "react"
-import { ChevronDown, Check, AlertTriangle } from "lucide-react"
+import { ChevronDown, Check, AlertTriangle, Hammer, CheckCircle2 } from "lucide-react"
+import { useDemo, setDemo } from "./demoStore"
 import { QA_FIELDS, QA_STRUCTURAL, NURSING_PAGE } from "./mockData"
 import { Panel, PanelHeader, ViewHeader, Status, Btn, type TabId } from "./ui"
 
@@ -15,11 +16,33 @@ function Approved({ html }: { html: string }) {
   )
 }
 
-export function QAReport({ onNavigate }: { onNavigate: (tab: TabId) => void }) {
-  const [fixesSent, setFixesSent] = useState(false)
+export function QAReport({ onNavigate, notify }: { onNavigate: (tab: TabId) => void; notify: (m: string) => void }) {
+  const { build, content } = useDemo()
   const [showPassed, setShowPassed] = useState(false)
+  const fixesSent = build === "fix"
+  const passed = build === "passed"
 
-  const issues = QA_FIELDS.filter((f) => f.result !== "match")
+  const issues = QA_FIELDS.filter((f) => f.result !== "match").map((f) =>
+    f.field === "Intro H2" ? { ...f, approved: content.intro.h2.replace(/\*([^*]+)\*/g, "<em>$1</em>") } : f,
+  )
+  const sendFixes = () => {
+    setDemo({ build: "fix" })
+    notify(`${issues.length} fixes sent to Katie E.`)
+  }
+
+  if (build === "waiting") {
+    return (
+      <div>
+        <ViewHeader title="QA" meta={`${NURSING_PAGE.title} (BSN)`} />
+        <Panel className="max-w-4xl px-6 py-14 flex flex-col items-center text-center gap-2">
+          <Hammer size={22} className="text-slate-300" />
+          <p className="text-sm text-slate-700 dark:text-slate-300">Nothing to check yet.</p>
+          <p className="text-xs text-slate-400 max-w-sm">QA crawls the dev page as soon as the builder marks it built, then compares every field with the approved copy.</p>
+          <Btn className="mt-3" onClick={() => onNavigate("queue")}>Open build</Btn>
+        </Panel>
+      </div>
+    )
+  }
   const matched = QA_FIELDS.filter((f) => f.result === "match")
   const passedCount = matched.length + QA_STRUCTURAL.filter((s) => s.pass).length
   const warnings = QA_STRUCTURAL.filter((s) => !s.pass)
@@ -36,10 +59,12 @@ export function QAReport({ onNavigate }: { onNavigate: (tab: TabId) => void }) {
         actions={
           <>
             <Btn onClick={() => onNavigate("queue")}>Back to build</Btn>
-            {fixesSent ? (
-              <Status tone="green">{issues.length} fixes sent to Katie E.</Status>
+            {passed ? (
+              <Status tone="green">Passed, ready for client site review</Status>
+            ) : fixesSent ? (
+              <Status tone="amber">{issues.length} fixes with Katie E.</Status>
             ) : (
-              <Btn kind="primary" onClick={() => setFixesSent(true)}>
+              <Btn kind="primary" onClick={sendFixes}>
                 Send {issues.length} fixes to Katie E.
               </Btn>
             )}
@@ -48,6 +73,15 @@ export function QAReport({ onNavigate }: { onNavigate: (tab: TabId) => void }) {
       />
 
       <div className="flex flex-col gap-4 max-w-4xl">
+        {passed ? (
+          <Panel className="px-5 py-5 flex items-center gap-3">
+            <CheckCircle2 size={20} className="text-emerald-500 shrink-0" />
+            <div>
+              <p className="text-sm font-medium text-slate-900 dark:text-white">The built page matches the approved copy</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Re-crawled after the fixes. {issues.length} differences resolved.</p>
+            </div>
+          </Panel>
+        ) : (
         <Panel>
           <PanelHeader title="Differences from approved copy" right={<span className="text-xs text-slate-400 tabular-nums">{issues.length}</span>} />
           <ul>
@@ -70,8 +104,9 @@ export function QAReport({ onNavigate }: { onNavigate: (tab: TabId) => void }) {
             ))}
           </ul>
         </Panel>
+        )}
 
-        {warnings.map((w) => (
+        {!passed && warnings.map((w) => (
           <div key={w.label} className="flex items-center gap-2 text-[13px] text-slate-600 dark:text-slate-400 px-1">
             <AlertTriangle size={14} className="text-amber-500 shrink-0" /> {w.label}
           </div>
@@ -84,7 +119,7 @@ export function QAReport({ onNavigate }: { onNavigate: (tab: TabId) => void }) {
             className="w-full flex items-center justify-between px-5 py-3.5 text-sm font-semibold text-slate-900 dark:text-white"
           >
             <span className="flex items-center gap-2">
-              <Check size={15} className="text-emerald-500" /> {passedCount} checks passed
+              <Check size={15} className="text-emerald-500" /> {passedCount + (passed ? issues.length + warnings.length : 0)} checks passed
             </span>
             <ChevronDown size={16} className={`text-slate-400 transition ${showPassed ? "rotate-180" : ""}`} />
           </button>

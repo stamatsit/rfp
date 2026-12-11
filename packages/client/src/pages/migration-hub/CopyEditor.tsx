@@ -1,16 +1,17 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { ClipboardCheck, X, Lock, RotateCcw, Check } from "lucide-react"
 import { NURSING_PAGE } from "./mockData"
 import { CoeDegreeTemplate, type SectionId } from "./coe-template/CoeDegreeTemplate"
 import { NURSING_DRAFT, type DegreeContent } from "./coe-template/nursingContent"
-import { FIELDS, SECTIONS, getText, setText, loadSnapshot, saveSnapshot, clearSnapshot, type FieldDef, type Stage } from "./coe-template/fields"
+import { FIELDS, SECTIONS, getText, setText, type FieldDef, type Stage } from "./coe-template/fields"
+import { ScaledPage } from "./coe-template/ScaledPage"
+import { useDemo, setDemo, resetDemo } from "./demoStore"
 import { runChecks, highlightMap, RULES, type Issue } from "./coe-template/checks"
 
 import { ViewHeader, Status, Btn, type TabId, type Tone } from "./ui"
 
 const STAGE_TONE: Record<Stage, Tone> = { draft: "blue", cm: "blue", client: "amber", approved: "green" }
 
-const DESIGN_WIDTH = 1280
 const EMPTY = new Map<string, string[]>()
 
 // ── Clean HTML for the CMS (page body only; header, RFI and footer are global) ──
@@ -57,7 +58,7 @@ function toCleanHtml(c: DegreeContent): string {
 const STAGE_META: Record<Stage, { pill: string; pillCls: string; action?: string; locked: boolean }> = {
   draft: { pill: "Draft v3", pillCls: "bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300", action: "Send for CM review", locked: false },
   cm: { pill: "In CM review", pillCls: "bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300", action: "Approve as CM", locked: false },
-  client: { pill: "With client for approval", pillCls: "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300", action: "Client approves", locked: true },
+  client: { pill: "With client for approval", pillCls: "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300", action: "Open client portal", locked: true },
   approved: { pill: "Approved v4 · locked", pillCls: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300", locked: true },
 }
 
@@ -79,14 +80,13 @@ export function CopyEditor({
   notify: (msg: string) => void
   onNavigate: (tab: TabId) => void
 }) {
-  const initial = useMemo(loadSnapshot, [])
-  const [content, setContent] = useState<DegreeContent>(initial.content)
-  const [stage, setStage] = useState<Stage>(initial.stage)
+  const { content, stage } = useDemo()
+  const setContent = (fn: DegreeContent | ((c: DegreeContent) => DegreeContent)) =>
+    setDemo((s) => ({ content: typeof fn === "function" ? fn(s.content) : fn }))
+  const setStage = (st: Stage) => setDemo({ stage: st })
   const [checksOpen, setChecksOpen] = useState(false)
   const [scale, setScale] = useState(0.6)
   const scrollRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => saveSnapshot(content, stage), [content, stage])
 
   const issues = useMemo(() => runChecks(content), [content])
   const errors = issues.filter((i) => i.severity === "error")
@@ -143,15 +143,12 @@ export function CopyEditor({
       setStage("client")
       notify("CM approved. Sent to the client for copy approval")
     } else if (stage === "client") {
-      setStage("approved")
-      notify("Client approved. Copy locked as v4 and queued for Katie E. to build")
+      onNavigate("client")
     }
   }
 
   const reset = () => {
-    clearSnapshot()
-    setContent(NURSING_DRAFT)
-    setStage("draft")
+    resetDemo()
     setChecksOpen(false)
     scrollRef.current?.scrollTo({ top: 0 })
     notify("Demo reset to the original draft")
@@ -276,40 +273,6 @@ export function CopyEditor({
           onAction={meta.action ? advance : () => onNavigate("queue")}
         />
       )}
-    </div>
-  )
-}
-
-/** Renders children at the 1280px design width and scales them to the available width. */
-function ScaledPage({ children, onScale }: { children: React.ReactNode; onScale: (s: number) => void }) {
-  const outer = useRef<HTMLDivElement>(null)
-  const inner = useRef<HTMLDivElement>(null)
-  const [scale, setScale] = useState(0.6)
-  const [height, setHeight] = useState(0)
-
-  useLayoutEffect(() => {
-    const o = outer.current
-    const i = inner.current
-    if (!o || !i) return
-    const measure = () => {
-      const s = o.clientWidth / DESIGN_WIDTH
-      setScale(s)
-      setHeight(i.offsetHeight * s)
-    }
-    measure()
-    const ro = new ResizeObserver(measure)
-    ro.observe(o)
-    ro.observe(i)
-    return () => ro.disconnect()
-  }, [])
-
-  useEffect(() => onScale(scale), [scale, onScale])
-
-  return (
-    <div ref={outer} className="w-full" style={{ height }}>
-      <div ref={inner} style={{ width: DESIGN_WIDTH, transform: `scale(${scale})`, transformOrigin: "top left" }}>
-        {children}
-      </div>
     </div>
   )
 }

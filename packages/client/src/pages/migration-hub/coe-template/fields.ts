@@ -101,44 +101,4 @@ export function setText(c: DegreeContent, path: string, text: string): DegreeCon
   return write(c as unknown as Node, 0) as unknown as DegreeContent
 }
 
-// ── Session persistence (text only; icons and images come from the draft) ───
-
-const KEY = "migration-hub:coe-nursing-editor:v1"
-
-export interface EditorSnapshot {
-  values: Record<string, string>
-  stage: Stage
-}
-
 export type Stage = "draft" | "cm" | "client" | "approved"
-
-export function loadSnapshot(): { content: DegreeContent; stage: Stage } {
-  try {
-    const raw = sessionStorage.getItem(KEY)
-    if (!raw) return { content: NURSING_DRAFT, stage: "draft" }
-    const snap = JSON.parse(raw) as EditorSnapshot
-    let c = NURSING_DRAFT
-    for (const f of FIELDS) if (typeof snap.values[f.path] === "string") c = setText(c, f.path, snap.values[f.path]!)
-    return { content: c, stage: snap.stage ?? "draft" }
-  } catch {
-    return { content: NURSING_DRAFT, stage: "draft" }
-  }
-}
-
-export function saveSnapshot(content: DegreeContent, stage: Stage) {
-  const values: Record<string, string> = {}
-  for (const f of FIELDS) values[f.path] = getText(content, f.path)
-  try {
-    sessionStorage.setItem(KEY, JSON.stringify({ values, stage } satisfies EditorSnapshot))
-  } catch {
-    /* storage full or blocked: the demo still works, it just won't survive a reload */
-  }
-}
-
-export function clearSnapshot() {
-  try {
-    sessionStorage.removeItem(KEY)
-  } catch {
-    /* ignore */
-  }
-}

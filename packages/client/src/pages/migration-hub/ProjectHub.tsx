@@ -1,5 +1,6 @@
 import { ChevronRight } from "lucide-react"
 import { KPIS, PIPELINE, SECTIONS, ALERTS, COE_PROJECT } from "./mockData"
+import { useDemo } from "./demoStore"
 import { Panel, PanelHeader, Stat, Status, ViewHeader, Btn, type TabId } from "./ui"
 
 // Pattern: Supabase project overview (quiet metric tiles) and Contra/Gorgias action items (one short list of what needs a person).
@@ -11,12 +12,15 @@ const ALERT_TARGET: { tab: TabId; action: string }[] = [
 ]
 
 export function ProjectHub({ onNavigate }: { onNavigate: (tab: TabId) => void }) {
+  const { build } = useDemo()
+  const built = KPIS.built + (build === "waiting" ? 0 : 1)
+  const builtPct = Math.round((built / KPIS.pagesInScope) * 100)
   const otherPages = KPIS.pagesInScope - SECTIONS.reduce((n, s) => n + s.pages, 0)
   return (
     <div className="flex flex-col gap-6">
       <ViewHeader
         title="Overview"
-        meta={`${COE_PROJECT.name} · ${KPIS.built} of ${KPIS.pagesInScope} pages built`}
+        meta={`${COE_PROJECT.name} · ${built} of ${KPIS.pagesInScope} pages built`}
         actions={
           <Btn kind="ghost" onClick={() => onNavigate("process")}>
             How it works
@@ -25,7 +29,7 @@ export function ProjectHub({ onNavigate }: { onNavigate: (tab: TabId) => void })
       />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Stat label="Pages built" value={`${KPIS.builtPct}%`} sub={`${KPIS.built} of ${KPIS.pagesInScope}`} />
+        <Stat label="Pages built" value={`${builtPct}%`} sub={`${built} of ${KPIS.pagesInScope}`} onClick={() => onNavigate("pages")} />
         <Stat label="QA first-pass rate" value={`${KPIS.qaFirstPassRate}%`} sub={`Up from ${KPIS.qaLastMonth}% last month`} />
         <Stat label="Waiting on client" value={KPIS.waitingOnClient} sub={KPIS.waitingDetail} onClick={() => onNavigate("client")} />
         <Stat label="Days to go-live" value={COE_PROJECT.daysToLaunch} sub={COE_PROJECT.goLiveLabel} onClick={() => onNavigate("launch")} />
@@ -57,9 +61,9 @@ export function ProjectHub({ onNavigate }: { onNavigate: (tab: TabId) => void })
               <tr className="text-left text-xs text-slate-400 dark:text-slate-500">
                 <th className="font-normal px-5 py-2.5">Name</th>
                 <th className="font-normal px-3 py-2.5 text-right">Pages</th>
-                <th className="font-normal px-3 py-2.5 w-[22%]">Progress</th>
+                <th className="font-normal px-3 py-2.5 w-[22%] hidden sm:table-cell">Progress</th>
                 <th className="font-normal px-3 py-2.5">Status</th>
-                <th className="font-normal px-5 py-2.5">Owner</th>
+                <th className="font-normal px-5 py-2.5 hidden md:table-cell">Owner</th>
               </tr>
             </thead>
             <tbody>
@@ -67,7 +71,7 @@ export function ProjectHub({ onNavigate }: { onNavigate: (tab: TabId) => void })
                 <tr key={s.name} className="border-t border-black/[0.05] dark:border-white/[0.06]">
                   <td className="px-5 py-3 font-medium text-slate-900 dark:text-white">{s.name}</td>
                   <td className="px-3 py-3 text-right tabular-nums text-slate-600 dark:text-slate-400">{s.pages}</td>
-                  <td className="px-3 py-3">
+                  <td className="px-3 py-3 hidden sm:table-cell">
                     <div className="h-1 rounded-full bg-slate-100 dark:bg-slate-800">
                       <div className="h-1 rounded-full bg-slate-900 dark:bg-white" style={{ width: `${s.pct}%` }} />
                     </div>
@@ -75,13 +79,13 @@ export function ProjectHub({ onNavigate }: { onNavigate: (tab: TabId) => void })
                   <td className="px-3 py-3">
                     <Status tone={s.statusColor}>{s.status}</Status>
                   </td>
-                  <td className="px-5 py-3 text-slate-500 dark:text-slate-400">{s.owner}</td>
+                  <td className="px-5 py-3 text-slate-500 dark:text-slate-400 hidden md:table-cell">{s.owner}</td>
                 </tr>
               ))}
               <tr className="border-t border-black/[0.05] dark:border-white/[0.06] text-slate-400 dark:text-slate-500">
                 <td className="px-5 py-3">6 more sections</td>
                 <td className="px-3 py-3 text-right tabular-nums">{otherPages}</td>
-                <td colSpan={3} />
+                <td colSpan={3} className="hidden sm:table-cell" />
               </tr>
             </tbody>
           </table>
