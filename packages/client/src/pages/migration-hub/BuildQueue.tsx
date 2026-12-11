@@ -1,6 +1,7 @@
 import facultyMentoring from "./assets/faculty-mentoring.jpg"
 import studentsBellArch from "./assets/students-bell-arch.jpg"
 import { BUILD_QUEUE, RULEBOOK_RULES, NURSING_ACCORDION_HTML, QA_FIELDS } from "./mockData"
+import { useSearchParams } from "react-router-dom"
 import { useDemo, setDemo } from "./demoStore"
 import { Panel, ViewHeader, Status, Btn, Label, type TabId } from "./ui"
 
@@ -43,6 +44,7 @@ export function BuildQueue({
   notify: (m: string) => void
 }) {
   const { content, stage, build } = useDemo()
+  const [, setParams] = useSearchParams()
   const q = BUILD_QUEUE
   const approved = stage === "approved"
   const others = q.columns.readyToBuild.filter((p) => p.title !== "Nursing (BSN)")
@@ -169,7 +171,12 @@ export function BuildQueue({
 
           <div className="px-5 py-4 flex flex-col gap-5">
             <div className="flex flex-col gap-2">
-              <Label>Fields</Label>
+              <div className="flex items-center justify-between">
+                <Label>Fields</Label>
+                <button onClick={() => setParams({ tab: "export", page: "nursing" }, { replace: true })} className="text-[12px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
+                  Every field, every format
+                </button>
+              </div>
               <BuildField label="Banner H1" value={content.banner.h1.replace(/\*/g, "")} copyValue={em(content.banner.h1)} onCopy={copyToClipboard} isHtml />
               <BuildField label="Intro H2" value={content.intro.h2.replace(/\*/g, "")} copyValue={em(content.intro.h2)} onCopy={copyToClipboard} isHtml />
               <BuildField label="Intro body" value={content.intro.body} onCopy={copyToClipboard} />

@@ -13,7 +13,7 @@ import { Panel, PanelHeader, ViewHeader, Status, Btn, Label, type TabId } from "
 
 const EMPTY = new Map<string, string[]>()
 
-function nursingRecord(s: DemoState): PageRecord {
+export function nursingRecord(s: DemoState): PageRecord {
   const status: PageStatus =
     s.stage === "draft" ? "writing" : s.stage === "cm" ? "cm" : s.stage === "client" ? "client" : s.build === "waiting" ? "ready" : s.build
   const activity = [

@@ -10,6 +10,8 @@ import {
   ClipboardCheck,
   Rocket,
   Files,
+  LayoutTemplate,
+  Download,
 } from "lucide-react"
 import { AppHeader } from "@/components/AppHeader"
 import { useDocumentTitle } from "@/hooks/useDocumentTitle"
@@ -23,6 +25,8 @@ import { RulebookHelp } from "./RulebookHelp"
 import { QAReport } from "./QAReport"
 import { LaunchCenter } from "./LaunchCenter"
 import { PagesView } from "./PagesView"
+import { TemplateStudio } from "./TemplateStudio"
+import { ExportCenter } from "./ExportCenter"
 import type { TabId } from "./ui"
 import { DemoGuide } from "./DemoGuide"
 import { useDemo } from "./demoStore"
@@ -34,11 +38,13 @@ const NAV: { group?: string; items: NavItem[] }[] = [
     items: [
       { id: "overview", label: "Overview", icon: LayoutDashboard },
       { id: "pages", label: "Pages", icon: Files },
+      { id: "export", label: "Export", icon: Download },
     ],
   },
   {
     group: "Workflow",
     items: [
+      { id: "templates", label: "Plan templates", icon: LayoutTemplate },
       { id: "editor", label: "Write", icon: FileEdit },
       { id: "client", label: "Client review", icon: Users },
       { id: "queue", label: "Build", icon: Hammer },
@@ -169,6 +175,8 @@ export function MigrationHub() {
             {tab === "process" && <ProcessMap onNavigate={setTab} />}
             {tab === "overview" && <ProjectHub onNavigate={setTab} />}
             {tab === "pages" && <PagesView onNavigate={setTab} />}
+            {tab === "export" && <ExportCenter notify={setToastMsg} copyToClipboard={copyToClipboard} />}
+            {tab === "templates" && <TemplateStudio onNavigate={setTab} notify={setToastMsg} />}
             {tab === "editor" && <CopyEditor copyToClipboard={copyToClipboard} notify={setToastMsg} onNavigate={setTab} />}
             {tab === "client" && <ClientReview notify={setToastMsg} onNavigate={setTab} />}
             {tab === "queue" && <BuildQueue copyToClipboard={copyToClipboard} onNavigate={setTab} notify={setToastMsg} />}

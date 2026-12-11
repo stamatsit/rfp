@@ -11,26 +11,38 @@ import { FIELDS, getText, setText, type Stage } from "./coe-template/fields"
 /** Build status of the Nursing page once its copy is approved. */
 export type BuildState = "waiting" | "built" | "fix" | "passed"
 
+/** A field sent to a subject expert. They see only that field and reply with a suggestion or a confirmation. */
+export interface Ask {
+  who: string
+  status: "asked" | "answered" | "confirmed"
+  /** Their suggested text, when they changed it. */
+  text?: string
+  at: number
+}
+
 export interface DemoState {
   content: DegreeContent
   stage: Stage
   build: BuildState
+  asks: Record<string, Ask>
 }
 
 const KEY = "migration-hub:demo:v2"
-const INITIAL: DemoState = { content: NURSING_DRAFT, stage: "draft", build: "waiting" }
+const INITIAL: DemoState = { content: NURSING_DRAFT, stage: "draft", build: "waiting", asks: {} }
 
 function load(): DemoState {
   try {
     const raw = sessionStorage.getItem(KEY)
     if (!raw) return INITIAL
-    const snap = JSON.parse(raw) as { values?: Record<string, string>; stage?: Stage; build?: BuildState }
+    const snap = JSON.parse(raw) as { values?: Record<string, string>; stage?: Stage; build?: BuildState; asks?: Record<string, Ask> }
     let content = NURSING_DRAFT
     for (const f of FIELDS) {
       const v = snap.values?.[f.path]
       if (typeof v === "string") content = setText(content, f.path, v)
     }
-    return { content, stage: snap.stage ?? "draft", build: snap.build ?? "waiting" }
+    // an ask still "asked" when the tab was closed would never get its reply: drop it
+    const asks = Object.fromEntries(Object.entries(snap.asks ?? {}).filter(([, a]) => a.status !== "asked"))
+    return { content, stage: snap.stage ?? "draft", build: snap.build ?? "waiting", asks }
   } catch {
     return INITIAL
   }
@@ -40,7 +52,7 @@ function save(s: DemoState) {
   const values: Record<string, string> = {}
   for (const f of FIELDS) values[f.path] = getText(s.content, f.path)
   try {
-    sessionStorage.setItem(KEY, JSON.stringify({ values, stage: s.stage, build: s.build }))
+    sessionStorage.setItem(KEY, JSON.stringify({ values, stage: s.stage, build: s.build, asks: s.asks }))
   } catch {
     /* storage blocked: the demo still works, it just won't survive a reload */
   }
@@ -63,6 +75,29 @@ export function setDemo(patch: Partial<DemoState> | ((s: DemoState) => Partial<D
 export function resetDemo() {
   state = INITIAL
   emit()
+}
+
+/**
+ * Send one field to an expert. In the prototype they "reply" after a few seconds: with a suggestion
+ * when one is given, otherwise confirming the copy as written. Replies never overwrite the copy.
+ */
+export function askExpert(path: string, who: string, reply: string | undefined, onReply?: (a: Ask) => void) {
+  setDemo((s) => ({ asks: { ...s.asks, [path]: { who, status: "asked", at: Date.now() } } }))
+  setTimeout(() => {
+    const cur = state.asks[path]
+    if (!cur || cur.status !== "asked") return // cancelled or demo reset
+    const a: Ask = reply ? { who, status: "answered", text: reply, at: Date.now() } : { who, status: "confirmed", at: Date.now() }
+    setDemo((s) => ({ asks: { ...s.asks, [path]: a } }))
+    onReply?.(a)
+  }, 4500)
+}
+
+export function clearAsk(path: string) {
+  setDemo((s) => {
+    const asks = { ...s.asks }
+    delete asks[path]
+    return { asks }
+  })
 }
 
 export function useDemo(): DemoState {

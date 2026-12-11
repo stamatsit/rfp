@@ -97,3 +97,18 @@ Still a prototype: sample Coe data, no backend, nothing writes to the DB.
 - Two more Figma templates: Directory Detail (1:2070) and News Article (1:1539), filled with real coe.edu faculty and news text. Lucide icons stand in for Font Awesome.
 - The Browser title field was removed from the build packet, because the template has no slot for it.
 - The Rulebook works locally: ask (keyword match), open questions, log a decision. Launch downloads real CSV, .htaccess and nginx redirect files.
+
+## Plan, write, export (2026-12-10, round 3)
+
+Still a prototype: sample data, nothing writes to the DB.
+
+- **Plan templates** (`TemplateStudio.tsx`, `template-studio/`, `contentModel.ts`): step 0. A content strategist plans each page type's sections and slots (type, character limit, required, guidance, example) before design, with a wireframe and a writer view. Statuses: Drafting, With CM, In design, Designed. Downloads a Markdown design brief. Examples are the copy in Coe's current Figma templates (Nursing, Kelly Siems, the Goldwater story). Scholarship Detail is a sample page type that is not designed yet.
+- **The model drives the editor**: limits and guidance changed in Plan templates show up in the writer's counters straight away (`slotFor`).
+- **Writer panel** (`WriterPanel.tsx`), four modes:
+  - Fields: collapsible sections with ready counts and counters per field.
+  - Document (`DocumentView.tsx`): the whole page as one flowing doc shaped by the template; Enter moves to the next block; accent words show in crimson. "Paste a filled template" reads the Field by field export shape back into the right fields.
+  - Focus: one field at a time, with guidance, an example and the old copy.
+  - Old page: the live coe.edu Nursing text (fetched Dec 10), to replace or add to the selected field.
+- Click any text on the live preview to edit it. Paste cleanup strips hidden characters, non-breaking spaces, bullets and double spaces.
+- **Ask an expert**: send one field to an expert. In the demo the reply comes from the real coe.edu pages (32.8 course credits, no unverified 95 percent claim). Replies never overwrite copy; the writer accepts or keeps their own.
+- **Export** (`ExportCenter.tsx`, `exporters.ts`): every export in one place. Field by field (recommended), CSV, Omni CMS page file (draft format, region names to confirm), clean HTML, JSON, Markdown, the redirect map, and an Everything zip. Scope: approved, all, or chosen pages. The editor's Copy HTML button is now Export. Word export was removed: the 12/10 decision rules out Word round trips.

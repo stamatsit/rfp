@@ -583,6 +583,28 @@ const MARK_INLINE = "bg-[#FEF0C7] rounded-[2px] shadow-[0_0_0_2px_#FEF0C7]"
 /** field path -> text to highlight ("*" outlines the whole element) */
 const HighlightCtx = createContext<Map<string, string[]>>(new Map())
 
+/** Click-to-edit: the field being written, and a handler that jumps the editor to a clicked slot. */
+const EditCtx = createContext<{ active?: string; onPick?: (path: string) => void }>({})
+
+/** Wraps a slot so the writer can click it on the page; outlines the one being edited. */
+function Slot({ p, children, block }: { p: string; children: ReactNode; block?: boolean }) {
+  const { active, onPick } = useContext(EditCtx)
+  if (!onPick) return <>{children}</>
+  const on = active === p
+  return (
+    <span
+      data-field={p}
+      onClick={(e) => {
+        e.stopPropagation()
+        onPick(p)
+      }}
+      className={`${block ? "inline-block max-w-full" : ""} cursor-text rounded-[3px] transition-[outline-color] outline-offset-[6px] ${on ? "outline outline-2 outline-[#6366f1]" : "hover:outline hover:outline-1 hover:outline-dashed hover:outline-[#818cf8]"}`}
+    >
+      {children}
+    </span>
+  )
+}
+
 /** Split `*word*` markers into plain and italic-accent segments. */
 function segments(text: string) {
   return text.split(/(\*[^*]+\*)/).filter(Boolean).map((p) => (p.startsWith("*") && p.endsWith("*") ? { t: p.slice(1, -1), i: true } : { t: p, i: false }))
@@ -599,7 +621,7 @@ function markInline(text: string, needles: string[]): ReactNode {
 function T({ p, children }: { p: string; children: string }) {
   const needles = useContext(HighlightCtx).get(p) ?? []
   const body = markInline(children, needles)
-  return needles.includes("*") ? <span className={MARK}>{body || "\u00a0"}</span> : <>{body}</>
+  return <Slot p={p}>{needles.includes("*") ? <span className={MARK}>{body || "\u00a0"}</span> : body}</Slot>
 }
 
 /** Heading slot with `*italic*` accents, in the template's two type styles. */
@@ -612,7 +634,7 @@ function H({ p, text, italic, plain }: { p: string; text: string; italic: string
       <span key={i} className={plain}>{markInline(s.t, needles)}</span>
     ),
   )
-  return needles.includes("*") ? <span className={MARK}>{parts}</span> : <>{parts}</>
+  return <Slot p={p} block>{needles.includes("*") ? <span className={MARK}>{parts}</span> : parts}</Slot>
 }
 
 function Alert({ text }: { text: string }) {
@@ -689,6 +711,7 @@ function FactFeature({ c }: { c: DegreeContent["facts"] }) {
 function Accordions({ c }: { c: DegreeContent["learn"] }) {
   const [open, setOpen] = useState<number | null>(null)
   const hl = useContext(HighlightCtx)
+  const { active } = useContext(EditCtx)
   const last = c.items.length - 1
   return (
     <div className="bg-[var(--crimson,#801)] content-stretch flex flex-col gap-[40px] items-start justify-center p-[64px] relative shrink-0 w-[1280px]">
@@ -712,8 +735,8 @@ function Accordions({ c }: { c: DegreeContent["learn"] }) {
                 <p className="[word-break:break-word] font-['Montserrat'] font-semibold leading-[1.2] relative shrink-0 text-[24px] text-[color:var(--white,white)] tracking-[-0.72px] w-full"><T p={`learn.items.${i}.title`}>{item.title}</T></p>
               </div>
             </button>
-            {/* flagged bodies open so the highlight is visible */}
-            {(open === i || (hl.get(`learn.items.${i}.body`)?.length ?? 0) > 0) && (
+            {/* flagged bodies, and the one being written, open so the change is visible */}
+            {(open === i || (hl.get(`learn.items.${i}.body`)?.length ?? 0) > 0 || active === `learn.items.${i}.body`) && (
               <p className="font-['Montserrat'] font-normal leading-[1.5] text-[18px] text-white tracking-[-0.36px] pl-[56px]"><T p={`learn.items.${i}.body`}>{item.body}</T></p>
             )}
           </div>
@@ -743,8 +766,21 @@ export type SectionId = "banner" | "intro" | "facts" | "learn" | "testimonial" |
  * The Coe "Degree Detail" page, 1280px wide, as designed in Figma.
  * `highlights` maps field paths to text the checks flagged (shown only while Checks is open).
  */
-export function CoeDegreeTemplate({ content: c, highlights }: { content: DegreeContent; highlights: Map<string, string[]> }) {
+export function CoeDegreeTemplate({
+  content: c,
+  highlights,
+  active,
+  onPick,
+}: {
+  content: DegreeContent
+  highlights: Map<string, string[]>
+  /** Field path being edited, outlined on the page. */
+  active?: string
+  /** When set, every slot is clickable and reports its field path. */
+  onPick?: (path: string) => void
+}) {
   return (
+    <EditCtx.Provider value={{ active, onPick }}>
     <HighlightCtx.Provider value={highlights}>
     <div className="bg-white relative w-[1280px]">
       <div className="content-stretch flex flex-col items-start w-[1280px]">
@@ -962,5 +998,6 @@ export function CoeDegreeTemplate({ content: c, highlights }: { content: DegreeC
       </div>
     </div>
     </HighlightCtx.Provider>
+    </EditCtx.Provider>
   )
 }

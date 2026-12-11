@@ -4,7 +4,7 @@
  */
 import type { ReactNode } from "react"
 
-export type TabId = "process" | "overview" | "pages" | "editor" | "client" | "queue" | "rulebook" | "qa" | "launch"
+export type TabId = "process" | "overview" | "pages" | "export" | "templates" | "editor" | "client" | "queue" | "rulebook" | "qa" | "launch"
 
 export type Tone = "green" | "amber" | "red" | "blue" | "gray"
 

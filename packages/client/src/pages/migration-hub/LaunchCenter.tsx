@@ -2,6 +2,7 @@ import { useState } from "react"
 import { ChevronDown, Check, Download } from "lucide-react"
 import { LAUNCH_CHECKLIST, REDIRECT_PREVIEW, LAUNCH_SIGNOFFS, COE_PROJECT } from "./mockData"
 import { Panel, PanelHeader, ViewHeader, Status, Btn } from "./ui"
+import { redirectFile, downloadFile, type RedirectFmt } from "./exporters"
 
 // Pattern: Squarespace grouped setup checklist (collapsible groups with their own progress) beside one go-live card.
 
@@ -56,25 +57,10 @@ function Group({ title, items, defaultOpen }: { title: string; items: ChecklistI
   )
 }
 
-type Fmt = "CSV" | ".htaccess" | "nginx"
-
-/** Build the redirect file from the registry rows. Rows still missing a target are left out and listed. */
-function redirectFile(fmt: Fmt): { name: string; body: string } {
-  const ok = REDIRECT_PREVIEW.filter((r) => !r.warning)
-  const todo = REDIRECT_PREVIEW.filter((r) => r.warning).map((r) => r.from)
-  const note = todo.length ? `needs a target: ${todo.join(", ")}` : ""
-  if (fmt === "CSV") return { name: "coe-redirects.csv", body: ["from,to,status", ...ok.map((r) => `${r.from},${r.to},301`)].join("\n") + "\n" }
-  if (fmt === ".htaccess")
-    return { name: "coe-redirects.htaccess", body: [note && `# ${note}`, ...ok.map((r) => `Redirect 301 ${r.from} ${r.to}`)].filter(Boolean).join("\n") + "\n" }
-  return { name: "coe-redirects.nginx.conf", body: [note && `# ${note}`, ...ok.map((r) => `rewrite ^${r.from}/?$ ${r.to} permanent;`)].filter(Boolean).join("\n") + "\n" }
-}
+type Fmt = RedirectFmt
 
 function download(fmt: Fmt) {
-  const { name, body } = redirectFile(fmt)
-  const url = URL.createObjectURL(new Blob([body], { type: "text/plain" }))
-  const a = Object.assign(document.createElement("a"), { href: url, download: name })
-  a.click()
-  URL.revokeObjectURL(url)
+  downloadFile(redirectFile(fmt))
 }
 
 export function LaunchCenter() {
