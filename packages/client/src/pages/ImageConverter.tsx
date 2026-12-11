@@ -29,7 +29,6 @@ import { HelpCircle, AlertTriangle,
   GripVertical,
   Archive,
   Pencil,
-  Zap,
   Minus,
   Layers,
   Globe,
@@ -1454,14 +1453,19 @@ export function ImageConverter() {
   // ---- Inline Magic Eraser ----
 
   const {
-    inpaint,
+    inpaintCanvas,
     inpaintWithTelea,
+    modelFailed: eraserModelFailed,
+    modelEngine: eraserEngine,
+    modelStatus: eraserModelStatus,
     isModelReady: eraserModelReady,
     isModelLoading: eraserModelLoading,
     modelProgress: eraserModelProgress,
     preloadModel: eraserPreloadModel,
   } = useInpainting()
 
+  const eraserEngineRef = useRef(eraserEngine)
+  eraserEngineRef.current = eraserEngine
   const [eraserBrush, setEraserBrush] = useState(40)
   const [eraserProcessing, setEraserProcessing] = useState(false)
   const [eraserStatus, setEraserStatus] = useState("")
@@ -1535,7 +1539,7 @@ export function ImageConverter() {
       const px = tCtx.getImageData(0, 0, w, h)
       for (let i = 0; i < px.data.length; i += 4) {
         if (px.data[i] > 128) {
-          px.data[i] = 255; px.data[i + 1] = 56; px.data[i + 2] = 100; px.data[i + 3] = 115
+          px.data[i] = 226; px.data[i + 1] = 30; px.data[i + 2] = 60; px.data[i + 3] = 120
         } else {
           px.data[i + 3] = 0
         }
@@ -1690,57 +1694,69 @@ export function ImageConverter() {
     eraserUndoRef.current.push(src.toDataURL("image/png"))
     if (eraserUndoRef.current.length > 20) eraserUndoRef.current.shift()
 
-    // Prepare mask with dilation + feathering for smoother results
-    const processedMask = prepareMask(mask)
+    // The basic fill, for browsers where the model cannot start.
+    const basicFill = async (): Promise<HTMLCanvasElement | null> => {
+      const url = inpaintWithTelea(src, prepareMask(mask))
+      if (!url) return null
+      const img = await createImage(url)
+      const c = document.createElement("canvas")
+      c.width = src.width; c.height = src.height
+      c.getContext("2d")?.drawImage(img, 0, 0, c.width, c.height)
+      return c
+    }
 
     try {
-      let result: string | null = null
-      if (eraserModelReady) {
-        setEraserStatus("AI erasing...")
-        result = await inpaint(src, processedMask)
-      } else {
-        setEraserStatus(eraserModelLoading ? "Erasing (AI loading...)" : "Erasing...")
-        result = inpaintWithTelea(src, processedMask)
+      let done: HTMLCanvasElement | null = null
+      let basic = eraserModelFailed
+      if (!basic) {
+        // Read through a ref: the engine is only known once the model has loaded, which can be mid-call.
+        const slow = () => (eraserEngineRef.current === "wasm" ? " This browser takes about 15 seconds." : "")
+        setEraserStatus(eraserModelReady ? `Erasing...${slow()}` : "Getting the eraser ready...")
+        try {
+          done = await inpaintCanvas(src, mask, (n, total) => {
+            if (total > 1 && n < total) setEraserStatus(`Erasing ${n + 1} of ${total}...`)
+            else if (n === 0) setEraserStatus(`Erasing...${slow()}`)
+          })
+        } catch {
+          basic = true
+        }
+      }
+      if (basic) {
+        setEraserStatus("Erasing...")
+        done = await basicFill()
       }
 
-      if (result) {
-        const newImg = new Image()
-        newImg.crossOrigin = "anonymous"
-        await new Promise<void>((resolve) => {
-          newImg.onload = () => {
-            const nat = eraserNatRef.current
-            const newSrc = document.createElement("canvas")
-            newSrc.width = nat.w; newSrc.height = nat.h
-            const ctx = newSrc.getContext("2d")
-            if (ctx) ctx.drawImage(newImg, 0, 0, nat.w, nat.h)
-            eraserSourceRef.current = newSrc
-            const mCtx = mask.getContext("2d")
-            if (mCtx) { mCtx.fillStyle = "#000000"; mCtx.fillRect(0, 0, mask.width, mask.height) }
-            setEraserHasStrokes(false)
-            eraserRedraw()
-            resolve()
-          }
-          newImg.src = result!
-        })
-        setEraserStatus(eraserModelReady ? "AI erase done" : "Erase done")
-        setTimeout(() => setEraserStatus(""), 1200)
+      if (done) {
+        eraserSourceRef.current = done
+        const mCtx = mask.getContext("2d")
+        if (mCtx) { mCtx.fillStyle = "#000000"; mCtx.fillRect(0, 0, mask.width, mask.height) }
+        setEraserHasStrokes(false)
+        eraserRedraw()
+        setEraserStatus(basic ? "Erased with the basic fill" : "Erased")
+        setTimeout(() => setEraserStatus(""), basic ? 2500 : 1200)
       } else {
-        setEraserStatus("Failed, try again")
+        setEraserStatus("That did not work, try again")
         eraserUndoRef.current.pop()
-        setTimeout(() => setEraserStatus(""), 2000)
+        setTimeout(() => setEraserStatus(""), 2500)
       }
     } catch {
-      setEraserStatus("Error, try again")
+      setEraserStatus("That did not work, try again")
       eraserUndoRef.current.pop()
       setTimeout(() => setEraserStatus(""), 3000)
     } finally {
       setEraserProcessing(false)
     }
-  }, [eraserModelReady, eraserModelLoading, inpaint, inpaintWithTelea, eraserRedraw])
+  }, [eraserModelReady, eraserModelFailed, inpaintCanvas, inpaintWithTelea, prepareMask, eraserRedraw])
+
+  const eraserTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const eraserApplyRef = useRef(eraserApply)
+  eraserApplyRef.current = eraserApply
+  useEffect(() => () => { if (eraserTimerRef.current) clearTimeout(eraserTimerRef.current) }, [mode, selected?.id])
 
   const eraserPointerDown = useCallback((e: React.PointerEvent) => {
     if (eraserProcessing) return
     e.preventDefault(); e.stopPropagation()
+    if (eraserTimerRef.current) { clearTimeout(eraserTimerRef.current); eraserTimerRef.current = null }
     eraserDrawingRef.current = true
     ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
     const pos = eraserToMask(e.clientX, e.clientY)
@@ -1768,10 +1784,22 @@ export function ImageConverter() {
     if (!eraserDrawingRef.current) return
     eraserDrawingRef.current = false
     eraserLastPosRef.current = null
-    eraserApply()
-  }, [eraserApply])
+    // Wait a moment before filling: people cover one object with several strokes,
+    // and the fill is far better when it sees the whole thing at once.
+    if (eraserTimerRef.current) clearTimeout(eraserTimerRef.current)
+    eraserTimerRef.current = setTimeout(() => { eraserTimerRef.current = null; void eraserApplyRef.current() }, 650)
+  }, [])
 
   const eraserUndo = useCallback(async () => {
+    if (eraserTimerRef.current) {
+      clearTimeout(eraserTimerRef.current); eraserTimerRef.current = null
+      const m = eraserMaskRef.current
+      const mCtx = m?.getContext("2d")
+      if (m && mCtx) { mCtx.fillStyle = "#000000"; mCtx.fillRect(0, 0, m.width, m.height) }
+      setEraserHasStrokes(false)
+      eraserRedraw()
+      return
+    }
     if (eraserUndoRef.current.length === 0) return
     const prev = eraserUndoRef.current.pop()!
     const img = new Image()
@@ -1795,8 +1823,13 @@ export function ImageConverter() {
     })
   }, [eraserRedraw])
 
-  const eraserDone = useCallback(() => {
+  const eraserDone = useCallback(async () => {
     if (eraserProcessing || !selected) return
+    if (eraserTimerRef.current) {
+      // Strokes still waiting: fill them before leaving.
+      clearTimeout(eraserTimerRef.current); eraserTimerRef.current = null
+      await eraserApplyRef.current()
+    }
     const src = eraserSourceRef.current
     if (src && eraserUndoRef.current.length > 0) {
       updateImage(selected.id, { src: src.toDataURL("image/png"), converted: false })
@@ -2437,7 +2470,7 @@ export function ImageConverter() {
                             aspectRatio: `${selected.naturalWidth} / ${selected.naturalHeight}`,
                             maxHeight: "min(62vh, 660px, calc(100cqh - 96px))",
                             maxWidth: "100%",
-                            boxShadow: "0 0 0 2px rgba(236, 72, 153, 0.4)",
+                            boxShadow: "0 0 0 1px rgba(255, 255, 255, 0.14)",
                             borderRadius: 4,
                             overflow: "hidden",
                           }}
@@ -2809,17 +2842,23 @@ export function ImageConverter() {
                           </button>
                         </div>
 
-                        {/* AI status */}
+                        {/* Eraser engine status */}
                         {eraserModelLoading && (
-                          <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800/50">
-                            <Loader2 size={12} className="text-[#C41230] animate-spin" />
-                            <span className="text-[11px] text-slate-500 dark:text-slate-400">Downloading AI model... {eraserModelProgress}%</span>
+                          <div className="px-3 py-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/50 space-y-1.5">
+                            <div className="flex items-center gap-2">
+                              <Loader2 size={12} className="text-[#C41230] animate-spin flex-shrink-0" />
+                              <span className="text-[11.5px] text-slate-600 dark:text-slate-300">{eraserModelStatus || "Getting the eraser ready"}</span>
+                            </div>
+                            <div className="h-1 rounded-full bg-black/[0.08] dark:bg-white/10 overflow-hidden">
+                              <div className="h-full rounded-full bg-[#C41230] transition-[width] duration-300" style={{ width: `${Math.max(3, eraserModelProgress)}%` }} />
+                            </div>
+                            <p className="text-[10.5px] leading-snug text-slate-400 dark:text-slate-500">One-time download. You can start painting now, it fills as soon as it is ready.</p>
                           </div>
                         )}
-                        {eraserModelReady && !eraserModelLoading && (
-                          <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-50 dark:bg-white/[0.04] border border-black/[0.08] dark:border-white/[0.08]">
-                            <Zap size={12} className="text-slate-600" />
-                            <span className="text-[11px] font-medium text-slate-900 dark:text-slate-200">AI Ready</span>
+                        {eraserModelFailed && !eraserModelLoading && (
+                          <div className="flex items-start gap-2 px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-500/10">
+                            <AlertTriangle size={12} className="text-amber-600 flex-shrink-0 mt-0.5" />
+                            <span className="text-[11px] leading-snug text-amber-800 dark:text-amber-300">The full eraser could not start in this browser, so a basic fill is used. It works best on small marks.</span>
                           </div>
                         )}
 
@@ -2831,7 +2870,7 @@ export function ImageConverter() {
                         )}
 
                         <p className="text-[10px] text-slate-400 dark:text-slate-500 text-center">
-                          Paint on image to erase &middot; <kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[9px]">[</kbd> <kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[9px]">]</kbd> brush size &middot; <kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[9px]">Esc</kbd> done
+                          Paint over what you want gone &middot; <kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[9px]">[</kbd> <kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[9px]">]</kbd> brush size &middot; <kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[9px]">Esc</kbd> done
                         </p>
                       </div>
                     )}

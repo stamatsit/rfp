@@ -370,7 +370,7 @@ CONVERT AND RESIZE: in the right panel choose the output format (WebP, PNG or JP
 
 CROP: the sizes are listed down the left side of the editor (below the photo on a phone). Click one, drag and zoom the photo to frame it, then press Apply Crop. You can also press Crop above the photo and type a custom size in the Custom size box near the top of the left side. If your organization has its own sizes, the list shows only those, named after the part of the website they are for (for example Homepage Banner or Card Image), and the image is exported at exactly that size. Otherwise the list has common ratios and social sizes. Undo restores the original.
 
-ERASE (magic eraser): paint over the object you want removed and the toolkit fills the area in. Use [ and ] to change the brush size. Works in the browser; large areas take a few seconds. Undo restores the previous version.
+ERASE (magic eraser): press Erase above the photo, then paint over the whole object you want removed, including its shadow. You can use several strokes: the fill starts a moment after you stop painting, and it works best when the object is fully covered. Use [ and ] to change the brush size. The first time, the eraser downloads once (about 200 MB) and you can start painting while it loads. It runs in your browser and the photo is not uploaded. A fill takes about a second on most computers and about 15 seconds on browsers without graphics acceleration. Undo restores the previous version.
 
 REMOVE BACKGROUND: one click removes the background and leaves a transparent PNG. Runs in the browser, so the first use downloads a model and can take a moment. Undo restores the original.
 

@@ -1,26 +1,31 @@
 /**
  * Inpainting Hook
  *
- * Manages the MI-GAN inpainting model lifecycle and inference via a Web Worker.
- * Falls back to the Telea algorithm when the model is not yet loaded.
- *
- * MI-GAN Pipeline v2 format (matching inpaint-web reference implementation):
- * - Image: Uint8Array, CHW layout, RGB, [0-255] (model handles normalization)
- * - Mask: Uint8Array, 1-channel, 0 = inpaint, 255 = keep
- * - Output: Complete composited image (model handles blending)
+ * Runs the eraser: LaMa in a Web Worker (see workers/inpaintWorker.ts), fed by the
+ * crop, fill and blend pipeline in lib/inpaint/erase.ts. The Telea fill stays as a
+ * last resort for browsers where the model cannot start.
  */
 
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { teleaInpaint } from '@/lib/inpaint/telea';
+import { eraseRegions } from '@/lib/inpaint/erase';
 
 // Singleton worker state - shared across hook instances
 let workerInstance: Worker | null = null;
 let isModelLoaded = false;
 let isModelLoading = false;
 let modelLoadPromise: Promise<void> | null = null;
+let modelLoadFailed = false;
+let modelEngine: 'webgpu' | 'wasm' | null = null;
+let inferSeq = 0;
 
 interface UseInpaintingReturn {
   inpaint: (imageCanvas: HTMLCanvasElement, maskCanvas: HTMLCanvasElement) => Promise<string | null>;
+  inpaintCanvas: (imageCanvas: HTMLCanvasElement, maskCanvas: HTMLCanvasElement, onStep?: (done: number, total: number) => void) => Promise<HTMLCanvasElement | null>;
+  /** True when the model could not start in this browser. */
+  modelFailed: boolean;
+  /** Which engine the model runs on: 'webgpu' is about a second a fill, 'wasm' much slower. */
+  modelEngine: 'webgpu' | 'wasm' | null;
   inpaintWithTelea: (imageCanvas: HTMLCanvasElement, maskCanvas: HTMLCanvasElement) => string | null;
   isProcessing: boolean;
   isModelReady: boolean;
@@ -38,11 +43,11 @@ export function useInpainting(): UseInpaintingReturn {
   const [modelProgress, setModelProgress] = useState(0);
   const [modelStatus, setModelStatus] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [modelFailed, setModelFailed] = useState(modelLoadFailed);
+  const [engine, setEngine] = useState(modelEngine);
 
   const abortRef = useRef(false);
   const cleanupRef = useRef(false);
-  // Track request ID to prevent race conditions from rapid calls
-  const requestIdRef = useRef(0);
 
   // Sync with singleton state on mount
   useEffect(() => {
@@ -75,7 +80,7 @@ export function useInpainting(): UseInpaintingReturn {
   }, []);
 
   const preloadModel = useCallback(() => {
-    if (isModelLoaded || isModelLoading) return;
+    if (isModelLoaded || isModelLoading || modelLoadFailed) return;
 
     isModelLoading = true;
     setIsLoading(true);
@@ -94,6 +99,8 @@ export function useInpainting(): UseInpaintingReturn {
           case 'modelReady':
             isModelLoaded = true;
             isModelLoading = false;
+            modelEngine = e.data.provider;
+            setEngine(e.data.provider);
             setIsReady(true);
             setIsLoading(false);
             setModelProgress(100);
@@ -103,6 +110,8 @@ export function useInpainting(): UseInpaintingReturn {
             break;
           case 'modelError':
             isModelLoading = false;
+            modelLoadFailed = true;
+            setModelFailed(true);
             setIsLoading(false);
             setError(e.data.error);
             worker.removeEventListener('message', handler);
@@ -114,6 +123,8 @@ export function useInpainting(): UseInpaintingReturn {
       worker.addEventListener('message', handler);
       worker.postMessage({ type: 'loadModel' });
     });
+    // Callers that never erase must not surface this as an unhandled rejection.
+    modelLoadPromise.catch(() => {});
   }, [getWorker]);
 
   /**
@@ -160,175 +171,69 @@ export function useInpainting(): UseInpaintingReturn {
     return resultCanvas.toDataURL('image/png');
   }, []);
 
-  /**
-   * Convert a canvas to CHW Uint8Array for MI-GAN pipeline v2.
-   * Format: Uint8Array, RGB, CHW layout, values [0-255]
-   * The pipeline v2 model handles normalization internally.
-   */
-  function canvasToUint8CHW(canvas: HTMLCanvasElement): Uint8Array {
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    if (!ctx) throw new Error('Failed to get canvas 2D context');
-    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    const pixels = imageData.data; // RGBA HWC
-    const w = canvas.width;
-    const h = canvas.height;
-    const size = w * h;
-    const chw = new Uint8Array(3 * size);
-
-    for (let i = 0; i < size; i++) {
-      chw[i] = pixels[i * 4];             // R
-      chw[i + size] = pixels[i * 4 + 1];  // G
-      chw[i + 2 * size] = pixels[i * 4 + 2]; // B
-    }
-    return chw;
-  }
+  /** One 512x512 fill on the worker. */
+  const inferOnWorker = useCallback((image: Float32Array, mask: Float32Array): Promise<Uint8Array> => {
+    const worker = getWorker();
+    const id = ++inferSeq;
+    return new Promise<Uint8Array>((resolve, reject) => {
+      const handler = (e: MessageEvent) => {
+        if (e.data.id !== id) return;
+        if (e.data.type === 'inferResult') {
+          worker.removeEventListener('message', handler);
+          if (e.data.engine !== modelEngine) { modelEngine = e.data.engine; setEngine(e.data.engine); }
+          resolve(e.data.output as Uint8Array);
+        } else if (e.data.type === 'inferError') {
+          worker.removeEventListener('message', handler);
+          reject(new Error(e.data.error));
+        }
+      };
+      worker.addEventListener('message', handler);
+      worker.postMessage({ type: 'infer', id, image, mask }, [image.buffer, mask.buffer]);
+    });
+  }, [getWorker]);
 
   /**
-   * Convert mask canvas to Uint8Array for MI-GAN pipeline v2.
-   * MI-GAN convention: 0 = area to inpaint, 255 = area to keep.
-   * Our mask is white-on-black (white = inpaint), so we invert.
+   * Erase the painted areas (white in the mask) and return the finished canvas.
+   * Waits for the model if it is still loading. Throws when the model cannot run,
+   * so the caller decides what to do instead of getting a smear without warning.
    */
-  function maskToUint8(canvas: HTMLCanvasElement, targetW: number, targetH: number): Uint8Array {
-    // Resize mask to match image dimensions if needed
-    let src = canvas;
-    if (canvas.width !== targetW || canvas.height !== targetH) {
-      const resized = document.createElement('canvas');
-      resized.width = targetW;
-      resized.height = targetH;
-      const resizedCtx = resized.getContext('2d');
-      if (!resizedCtx) throw new Error('Failed to get canvas 2D context');
-      resizedCtx.drawImage(canvas, 0, 0, targetW, targetH);
-      src = resized;
+  const inpaintCanvas = useCallback(async (
+    imageCanvas: HTMLCanvasElement,
+    maskCanvas: HTMLCanvasElement,
+    onStep?: (done: number, total: number) => void
+  ): Promise<HTMLCanvasElement | null> => {
+    setIsProcessing(true);
+    setError(null);
+    try {
+      if (!isModelLoaded) {
+        if (!modelLoadPromise) preloadModel();
+        await modelLoadPromise;
+      }
+      return await eraseRegions(imageCanvas, maskCanvas, inferOnWorker, onStep);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Erase failed');
+      throw err;
+    } finally {
+      setIsProcessing(false);
     }
+  }, [preloadModel, inferOnWorker]);
 
-    const ctx = src.getContext('2d', { willReadFrequently: true });
-    if (!ctx) throw new Error('Failed to get canvas 2D context');
-    const pixels = ctx.getImageData(0, 0, targetW, targetH).data;
-    const size = targetW * targetH;
-    const mask = new Uint8Array(size);
-
-    for (let i = 0; i < size; i++) {
-      // Invert: white (255) in our mask → 0 (inpaint) for MI-GAN
-      // Black (0) in our mask → 255 (keep) for MI-GAN
-      mask[i] = pixels[i * 4] > 128 ? 0 : 255;
-    }
-    return mask;
-  }
-
-  /**
-   * Convert MI-GAN output (Uint8Array CHW) back to a data URL.
-   */
-  function outputToDataURL(data: Uint8Array, width: number, height: number): string {
-    const size = width * height;
-    const rgba = new Uint8ClampedArray(size * 4);
-
-    for (let i = 0; i < size; i++) {
-      rgba[i * 4] = Math.max(0, Math.min(255, data[i]));                 // R
-      rgba[i * 4 + 1] = Math.max(0, Math.min(255, data[i + size]));      // G
-      rgba[i * 4 + 2] = Math.max(0, Math.min(255, data[i + 2 * size]));  // B
-      rgba[i * 4 + 3] = 255;                                              // A
-    }
-
-    const imageData = new ImageData(rgba, width, height);
-    const resultCanvas = document.createElement('canvas');
-    resultCanvas.width = width;
-    resultCanvas.height = height;
-    const resultCtx = resultCanvas.getContext('2d');
-    if (!resultCtx) throw new Error('Failed to get canvas 2D context');
-    resultCtx.putImageData(imageData, 0, 0);
-    return resultCanvas.toDataURL('image/png');
-  }
-
-  /**
-   * Run MI-GAN inpainting on image + mask.
-   * Follows the inpaint-web reference implementation:
-   * - Sends full-resolution image (no cropping)
-   * - Uses uint8 format (model handles normalization)
-   * - Model returns complete composited result
-   */
+  /** Same as inpaintCanvas, as a PNG data URL, falling back to the basic fill on failure. */
   const inpaint = useCallback(async (
     imageCanvas: HTMLCanvasElement,
     maskCanvas: HTMLCanvasElement
   ): Promise<string | null> => {
-    // Increment request ID to track this specific call
-    const currentRequestId = ++requestIdRef.current;
-
-    setIsProcessing(true);
-    setError(null);
-    abortRef.current = false;
-
     try {
-      // Ensure model is loaded
-      if (!isModelLoaded) {
-        if (!modelLoadPromise) {
-          preloadModel();
-        }
-        await modelLoadPromise;
-      }
-
-      // Check if a newer request has been made
-      if (abortRef.current || currentRequestId !== requestIdRef.current) return null;
-
-      const w = imageCanvas.width;
-      const h = imageCanvas.height;
-
-      // Convert image to Uint8 CHW (RGB, 0-255)
-      const imageData = canvasToUint8CHW(imageCanvas);
-
-      // Convert mask to Uint8 (0 = inpaint, 255 = keep)
-      const maskData = maskToUint8(maskCanvas, w, h);
-
-      // Check if a newer request has been made
-      if (abortRef.current || currentRequestId !== requestIdRef.current) return null;
-
-      // Run inference via Web Worker
-      const worker = getWorker();
-
-      const result = await new Promise<{ output: Uint8Array; width: number; height: number }>((resolve, reject) => {
-        const handler = (e: MessageEvent) => {
-          if (e.data.type === 'inferResult') {
-            worker.removeEventListener('message', handler);
-            resolve(e.data);
-          } else if (e.data.type === 'inferError') {
-            worker.removeEventListener('message', handler);
-            reject(new Error(e.data.error));
-          }
-        };
-
-        worker.addEventListener('message', handler);
-        worker.postMessage({
-          type: 'infer',
-          imageData,
-          imageShape: [1, 3, h, w],
-          maskData,
-          maskShape: [1, 1, h, w],
-        });
-      });
-
-      // Check if a newer request has been made - discard stale results
-      if (abortRef.current || currentRequestId !== requestIdRef.current) return null;
-
-      // Convert output directly to data URL (model returns complete image)
-      return outputToDataURL(result.output, result.width, result.height);
-    } catch (err: unknown) {
-      // Only handle error if this is still the current request
-      if (currentRequestId === requestIdRef.current) {
-        const message = err instanceof Error ? err.message : 'Inpainting failed';
-        setError(message);
-        // Fall back to Telea
-        return inpaintWithTelea(imageCanvas, maskCanvas);
-      }
-      return null;
-    } finally {
-      // Only clear processing state if this is the current request
-      if (currentRequestId === requestIdRef.current) {
-        setIsProcessing(false);
-      }
+      const done = await inpaintCanvas(imageCanvas, maskCanvas);
+      return done ? done.toDataURL('image/png') : null;
+    } catch {
+      return inpaintWithTelea(imageCanvas, maskCanvas);
     }
-  }, [getWorker, preloadModel, inpaintWithTelea]);
+  }, [inpaintCanvas, inpaintWithTelea]);
 
   return {
     inpaint,
+    inpaintCanvas,
     inpaintWithTelea,
     isProcessing,
     isModelReady: isReady,
@@ -336,6 +241,8 @@ export function useInpainting(): UseInpaintingReturn {
     modelProgress,
     modelStatus,
     error,
+    modelFailed,
+    modelEngine: engine,
     preloadModel,
   };
 }
@@ -350,6 +257,8 @@ export function terminateInpaintingWorker(): void {
     workerInstance = null;
     isModelLoaded = false;
     isModelLoading = false;
+    modelLoadFailed = false;
+    modelEngine = null;
     modelLoadPromise = null;
   }
 }
