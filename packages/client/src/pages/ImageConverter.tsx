@@ -41,6 +41,8 @@ import { HelpCircle, AlertTriangle,
   AlertCircle,
   Wand2,
   ChevronDown,
+  PanelLeftClose,
+  PanelLeftOpen,
   Copy,
   Save,
   Square,
@@ -1986,6 +1988,7 @@ export function ImageConverter() {
   ], [toolkit.clientPresets, library, libraryName])
   const startTour = () => {
     markTourSeen()
+    setSizesCollapsed(false) // the tour points at the sizes list
     if (images.length > 0) { setTourStage("tour"); return }
     // Nothing loaded yet: bring in a sample photo so there is an editor to show.
     setTourStage("loading")
@@ -2101,6 +2104,14 @@ export function ImageConverter() {
     }
     return ""
   })()
+  // The sizes panel can fold to a slim rail on wide screens, remembered per browser.
+  const [sizesCollapsed, setSizesCollapsed] = useState(() => {
+    try { return localStorage.getItem("toolkit-sizes-collapsed") === "1" } catch { return false }
+  })
+  const toggleSizes = (collapsed: boolean) => {
+    setSizesCollapsed(collapsed)
+    try { localStorage.setItem("toolkit-sizes-collapsed", collapsed ? "1" : "0") } catch { /* keep it for this visit only */ }
+  }
   // Which size groups are open, remembered per browser. Unset groups follow the default.
   const [sizeGroupsOpen, setSizeGroupsOpen] = useState<Record<string, boolean>>(() => {
     try { return JSON.parse(localStorage.getItem("toolkit-size-groups") || "{}") } catch { return {} }
@@ -2281,12 +2292,50 @@ export function ImageConverter() {
             )}
           </div>
 
-          <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[236px_minmax(0,1fr)_296px] xl:grid-cols-[264px_minmax(0,1fr)_320px] lg:grid-rows-[minmax(0,1fr)]">
+          <div className={`flex-1 min-h-0 grid grid-cols-1 lg:grid-rows-[minmax(0,1fr)] lg:transition-[grid-template-columns] lg:duration-200 lg:ease-out ${sizesCollapsed ? "lg:grid-cols-[52px_minmax(0,1fr)_296px] xl:grid-cols-[52px_minmax(0,1fr)_320px]" : "lg:grid-cols-[236px_minmax(0,1fr)_296px] xl:grid-cols-[264px_minmax(0,1fr)_320px]"}`}>
             {/* LEFT: where the photo is going */}
-            <aside data-tour="sizes" className="tk-panel order-2 lg:order-none bg-white dark:bg-slate-900 border-r border-black/[0.07] dark:border-white/[0.08] lg:overflow-y-auto">
-              <div className="lg:sticky lg:top-0 z-10 px-[18px] pt-4 pb-3 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-black/[0.07] dark:border-white/[0.08]">
-                <h3 className="text-[13px] font-semibold text-slate-900 dark:text-white">{hasClientSizes ? "Your sizes" : "Sizes"}</h3>
-                <p className="text-[12.5px] text-slate-500 dark:text-slate-400 mt-0.5">Pick where this photo will go.</p>
+            <aside data-tour="sizes" className={`tk-panel order-2 lg:order-none bg-white dark:bg-slate-900 border-r border-black/[0.07] dark:border-white/[0.08] lg:overflow-y-auto ${sizesCollapsed ? "lg:overflow-x-hidden" : ""}`}>
+              {/* Collapsed (wide screens only): a slim rail that shows the current size and opens the list. */}
+              {sizesCollapsed && (
+                <div className="hidden lg:flex flex-col items-center gap-2 py-3">
+                  <button
+                    type="button"
+                    onClick={() => toggleSizes(false)}
+                    aria-expanded={false}
+                    aria-label="Show sizes"
+                    title="Show sizes"
+                    className="w-8 h-8 grid place-items-center rounded-[9px] text-slate-500 hover:text-slate-900 hover:bg-black/[0.05] dark:text-slate-400 dark:hover:text-white dark:hover:bg-white/[0.08] transition-colors"
+                  >
+                    <PanelLeftOpen size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => toggleSizes(false)}
+                    title={`${selected.blockLabel || (selected.fixedSize || selected.cropApplied ? "Custom size" : "Original")}, ${selected.outputWidth} × ${selected.outputHeight}. Show sizes.`}
+                    aria-label="Current size. Show sizes."
+                    className="w-9 h-9 grid place-items-center rounded-[10px] bg-[#C41230]/[0.07] ring-1 ring-inset ring-[#C41230]/20 hover:bg-[#C41230]/[0.12] transition-colors"
+                  >
+                    <SizeGlyph w={selected.outputWidth || 1} h={selected.outputHeight || 1} box={20} active />
+                  </button>
+                  <span className="[writing-mode:vertical-rl] rotate-180 mt-1 text-[10.5px] font-semibold tracking-[0.08em] uppercase text-slate-400 dark:text-slate-500 select-none">Sizes</span>
+                </div>
+              )}
+              <div className={sizesCollapsed ? "lg:hidden" : undefined}>
+              <div className="lg:sticky lg:top-0 z-10 flex items-start gap-2 pl-[18px] pr-2.5 pt-4 pb-3 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-black/[0.07] dark:border-white/[0.08]">
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-[13px] font-semibold text-slate-900 dark:text-white">{hasClientSizes ? "Your sizes" : "Sizes"}</h3>
+                  <p className="text-[12.5px] text-slate-500 dark:text-slate-400 mt-0.5">Pick where this photo will go.</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => toggleSizes(true)}
+                  aria-expanded
+                  aria-label="Hide sizes"
+                  title="Hide sizes"
+                  className="hidden lg:grid flex-shrink-0 -mt-1 w-7 h-7 place-items-center rounded-[8px] text-slate-400 hover:text-slate-800 hover:bg-black/[0.05] dark:hover:text-white dark:hover:bg-white/[0.08] transition-colors"
+                >
+                  <PanelLeftClose size={15} />
+                </button>
               </div>
               <div className="px-2.5 pt-2.5 pb-2 flex flex-col gap-0.5">
                 <button type="button" onClick={handlePickOriginal} className={sizeRowClass(!activeSizeKey && !selected.cropApplied && !selected.fixedSize)}>
@@ -2374,6 +2423,7 @@ export function ImageConverter() {
                   </div>
                   )
                 })}
+              </div>
               </div>
             </aside>
 
