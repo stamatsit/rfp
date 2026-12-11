@@ -323,7 +323,9 @@ invite, 403 on agency invite), then cleaned up.
 Adobe Express, Canva, Square site editor, Circle, Hume AI, Air, Gamma (card grid with filter tabs and grid/list switch). Patterns only; mobbin_url was empty in the results.
 
 ### Follow-ups shipped the same day
-- Low-resolution warning: an amber triangle on a size row when the photo cannot fill that size.
+- Low-resolution warning: one amber note under the summary card when the picked size is bigger than the photo (the per-row triangles were removed 2026-12-10, they read as errors).
+- Side panels (2026-12-10): the right panel is collapsible sections (`ToolkitSection.tsx`) in the order Format and quality, Name and file size, Border and shadow, Background, Enhance, Alt text. Each shows its current setting when closed and remembers open or closed per browser (`toolkit-sec-<id>`). On the left, Custom size sits under Original and size groups collapse (`toolkit-size-groups`). Panels narrow below 1280px.
+- Short windows (2026-12-10): the editor grid row is held to the window and the photo is sized to the stage with container units, so panels scroll inside the window.
 - In-app confirm dialog (`lib/confirmDialog.tsx`, self-mounting) and toasts replace every browser alert and confirm in the toolkit and My Photos.
 - Shortcuts: left and right arrows between photos, Enter applies a crop, Cmd/Ctrl+S saves (downloads when there is no library).
 - Sliders show a filled track.

@@ -33,7 +33,6 @@ import { HelpCircle, AlertTriangle,
   Minus,
   Layers,
   Globe,
-  FileImage,
   TextCursorInput,
   Hash,
   RotateCcw,
@@ -53,6 +52,7 @@ import { SitemapCaptureModal } from "@/components/SitemapCaptureModal"
 import { useToolkitApi, takeToolkitFiles, TOOLKIT_QUEUE_EVENT, type ToolkitHandoff } from "@/lib/toolkitApi"
 import { LIBRARY_MIME, tidyName, type SavedEdits } from "@/lib/portalLibrary"
 import { toast } from "@/hooks/useToast"
+import { ToolkitSection } from "@/components/image-toolkit/ToolkitSection"
 import { BorderShadowCard } from "@/components/image-toolkit/BorderShadowCard"
 import {
   BACKDROP_COLORS,
@@ -2068,6 +2068,17 @@ export function ImageConverter() {
     }
     return ""
   })()
+  // Which size groups are open, remembered per browser. Unset groups follow the default.
+  const [sizeGroupsOpen, setSizeGroupsOpen] = useState<Record<string, boolean>>(() => {
+    try { return JSON.parse(localStorage.getItem("toolkit-size-groups") || "{}") } catch { return {} }
+  })
+  const toggleSizeGroup = (label: string, open: boolean) => {
+    setSizeGroupsOpen((prev) => {
+      const next = { ...prev, [label]: open }
+      try { localStorage.setItem("toolkit-size-groups", JSON.stringify(next)) } catch { /* keep it for this visit only */ }
+      return next
+    })
+  }
   const sizeRowClass = (active: boolean) =>
     `tk-row group/row relative flex items-center gap-3 pl-3 pr-2.5 py-2 rounded-[11px] text-left transition-[background-color,color,transform] duration-150 active:scale-[0.985] ${
       active
@@ -2237,27 +2248,80 @@ export function ImageConverter() {
             )}
           </div>
 
-          <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[264px_minmax(0,1fr)_320px] lg:grid-rows-[minmax(0,1fr)]">
+          <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[236px_minmax(0,1fr)_296px] xl:grid-cols-[264px_minmax(0,1fr)_320px] lg:grid-rows-[minmax(0,1fr)]">
             {/* LEFT: where the photo is going */}
             <aside data-tour="sizes" className="tk-panel order-2 lg:order-none bg-white dark:bg-slate-900 border-r border-black/[0.07] dark:border-white/[0.08] lg:overflow-y-auto">
-              <div className="px-[18px] pt-[18px] pb-2.5">
+              <div className="lg:sticky lg:top-0 z-10 px-[18px] pt-4 pb-3 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-black/[0.07] dark:border-white/[0.08]">
                 <h3 className="text-[13px] font-semibold text-slate-900 dark:text-white">{hasClientSizes ? "Your sizes" : "Sizes"}</h3>
                 <p className="text-[12.5px] text-slate-500 dark:text-slate-400 mt-0.5">Pick where this photo will go.</p>
               </div>
-              <div className="px-2.5 pb-3 flex flex-col gap-0.5">
+              <div className="px-2.5 pt-2.5 pb-2 flex flex-col gap-0.5">
                 <button type="button" onClick={handlePickOriginal} className={sizeRowClass(!activeSizeKey && !selected.cropApplied && !selected.fixedSize)}>
                   <SizeGlyph w={selected.naturalWidth} h={selected.naturalHeight} active={!activeSizeKey && !selected.cropApplied && !selected.fixedSize} />
                   <span className="min-w-0">
                     <span className="block text-[13px] font-medium leading-tight">Original</span>
-                    <span className="block text-[11.5px] text-slate-500 dark:text-slate-400 tabular-nums">Keep the photo's own shape</span>
+                    <span className="block text-[11.5px] text-slate-500 dark:text-slate-400 tabular-nums">Keep its own shape</span>
                   </span>
                 </button>
-                <div className="h-px bg-black/[0.07] dark:bg-white/[0.08] mx-2.5 my-2" />
-                {presetGroups.map((group) => (
-                  <div key={group.label} className="flex flex-col gap-0.5">
-                    {presetGroups.length > 1 && (
-                      <p className="px-2.5 pt-3 pb-1 text-[10.5px] font-semibold tracking-[0.08em] uppercase text-slate-400 dark:text-slate-500">{group.label}</p>
+              </div>
+              {/* Custom size: any width and height */}
+              <div className="mx-2.5 mb-2.5 px-2.5 py-2.5 rounded-[11px] bg-[#f6f5f2] dark:bg-slate-800/50 ring-1 ring-inset ring-black/[0.05] dark:ring-white/[0.06]">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-[12px] font-medium text-slate-700 dark:text-slate-200">Custom size <span className="font-normal text-slate-400 dark:text-slate-500">px</span></span>
+                  {(mode === "convert" || selected.cropApplied) && (
+                    <span className="flex items-center gap-1 text-[10.5px] text-slate-500 dark:text-slate-400 font-medium">
+                      <Link2 size={10} />
+                      Shape locked
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-[1fr_auto_1fr] gap-1.5 items-center">
+                  <Input
+                    type="number" min={1} aria-label="Width (px)"
+                    value={selected.outputWidth || ""}
+                    onChange={(e) => handleWidthChange(e.target.value)}
+                    className="h-8 px-2 text-[13px] tabular-nums bg-white dark:bg-slate-900"
+                    disabled={selected.cropApplied}
+                  />
+                  <X size={11} className="text-slate-400 dark:text-slate-500" />
+                  <Input
+                    type="number" min={1} aria-label="Height (px)"
+                    value={selected.outputHeight || ""}
+                    onChange={(e) => handleHeightChange(e.target.value)}
+                    className="h-8 px-2 text-[13px] tabular-nums bg-white dark:bg-slate-900"
+                    disabled={selected.cropApplied}
+                  />
+                </div>
+                {showFramedPreview && selectedFrameLayout && (
+                  <p className="text-[11px] leading-snug text-slate-500 dark:text-slate-400 mt-2">
+                    {selectedFrameLayout.fit === "grow"
+                      ? `Image size. With the border and shadow, the final file is ${selectedFrameLayout.fileWidth}×${selectedFrameLayout.fileHeight}.`
+                      : "The final file stays this size, and the image shrinks inside it."}
+                  </p>
+                )}
+              </div>
+              <div className="border-t border-black/[0.07] dark:border-white/[0.08] px-2.5 pt-1.5 pb-3">
+                {presetGroups.map((group, gi) => {
+                  const single = presetGroups.length < 2
+                  const holdsActive = group.presets.some((p) => buildPresetKey(group.label, p.label) === activeSizeKey)
+                  const open = single || (sizeGroupsOpen[group.label] ?? (gi === 0 || holdsActive))
+                  return (
+                  <div key={group.label} className="flex flex-col">
+                    {!single && (
+                      <button
+                        type="button"
+                        aria-expanded={open}
+                        onClick={() => toggleSizeGroup(group.label, !open)}
+                        className="group/grp flex items-center gap-2 h-9 px-2.5 rounded-[9px] text-left transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.04]"
+                      >
+                        <span className="text-[10.5px] font-semibold tracking-[0.08em] uppercase text-slate-500 dark:text-slate-400 group-hover/grp:text-slate-800 dark:group-hover/grp:text-slate-200 transition-colors">{group.label}</span>
+                        {holdsActive && !open && <span className="w-1.5 h-1.5 rounded-full bg-[#C41230]" aria-label="Holds the picked size" />}
+                        <span className="ml-auto text-[11px] tabular-nums text-slate-400 dark:text-slate-500">{group.presets.length}</span>
+                        <ChevronDown size={13} className={`text-slate-400 transition-transform duration-200 ease-out ${open ? "rotate-180" : ""}`} />
+                      </button>
                     )}
+                    <div className={`grid transition-[grid-template-rows] duration-200 ease-out ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>
+                    <div {...(open ? {} : { inert: "" as unknown as undefined })} className={`min-h-0 overflow-hidden flex flex-col gap-0.5 transition-opacity duration-200 ${open ? "opacity-100 pb-1.5" : "opacity-0 invisible"}`}>
                     {group.presets.map((p) => {
                       const key = buildPresetKey(group.label, p.label)
                       const active = activeSizeKey === key
@@ -2268,66 +2332,15 @@ export function ImageConverter() {
                             <span className="block text-[13px] font-medium leading-tight truncate">{p.label}</span>
                             <span className="block text-[11.5px] text-slate-500 dark:text-slate-400 tabular-nums">{p.width} × {p.height}</span>
                           </span>
-                          {active
-                            ? <Check size={15} className="ml-auto flex-shrink-0 text-[#C41230]" />
-                            : tooSmallFor(p.width, p.height) && (
-                              <span className="ml-auto flex-shrink-0 text-amber-500" title="This photo is smaller than this size, so it may look soft.">
-                                <AlertTriangle size={13} aria-label="Photo is smaller than this size" />
-                              </span>
-                            )}
+                          {active && <Check size={15} className="ml-auto flex-shrink-0 text-[#C41230]" />}
                         </button>
                       )
                     })}
-                  </div>
-                ))}
-              </div>
-              <div className="border-t border-black/[0.07] dark:border-white/[0.08]">
-                    {/* Dimensions */}
-                    <div className="tk-sec">
-                      <div className="flex items-center justify-between mb-2">
-                        <Label className="text-[12px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                          Output Dimensions
-                        </Label>
-                        {(mode === "convert" || selected.cropApplied) && (
-                          <span className="flex items-center gap-1 text-[10px] text-slate-600 dark:text-slate-200 font-medium">
-                            <Link2 size={10} />
-                            Aspect locked
-                          </span>
-                        )}
-                      </div>
-                      <div className="grid grid-cols-[1fr_auto_1fr] gap-2 items-end">
-                        <div>
-                          <Label className="text-[11px] text-slate-400 mb-1 block">Width (px)</Label>
-                          <Input
-                            type="number" min={1}
-                            value={selected.outputWidth || ""}
-                            onChange={(e) => handleWidthChange(e.target.value)}
-                            className="text-[13px]"
-                            disabled={selected.cropApplied}
-                          />
-                        </div>
-                        <div className="pb-2">
-                          <X size={12} className="text-slate-300 dark:text-slate-600" />
-                        </div>
-                        <div>
-                          <Label className="text-[11px] text-slate-400 mb-1 block">Height (px)</Label>
-                          <Input
-                            type="number" min={1}
-                            value={selected.outputHeight || ""}
-                            onChange={(e) => handleHeightChange(e.target.value)}
-                            className="text-[13px]"
-                            disabled={selected.cropApplied}
-                          />
-                        </div>
-                      </div>
-                      {showFramedPreview && selectedFrameLayout && (
-                        <p className="text-[11px] leading-snug text-slate-500 dark:text-slate-400 mt-2">
-                          {selectedFrameLayout.fit === "grow"
-                            ? `Image size. With the border and shadow, the final file is ${selectedFrameLayout.fileWidth}×${selectedFrameLayout.fileHeight}.`
-                            : "The final file stays this size, and the image shrinks inside it."}
-                        </p>
-                      )}
                     </div>
+                    </div>
+                  </div>
+                  )
+                })}
               </div>
             </aside>
 
@@ -2729,7 +2742,7 @@ export function ImageConverter() {
             </section>
 
             {/* RIGHT: how it looks and how it exports */}
-            <aside data-tour="inspector" className="tk-panel order-3 lg:order-none bg-white dark:bg-slate-900 border-l border-black/[0.07] dark:border-white/[0.08] lg:overflow-y-auto">
+            <aside data-tour="inspector" className="tk-panel order-3 lg:order-none lg:pb-14 bg-white dark:bg-slate-900 border-l border-black/[0.07] dark:border-white/[0.08] lg:overflow-y-auto">
               <div className="lg:sticky lg:top-0 z-10 px-4 pt-4 pb-3 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-black/[0.07] dark:border-white/[0.08]">
               <div className="p-3 rounded-[13px] bg-[#f6f5f2] dark:bg-slate-800/60 ring-1 ring-inset ring-black/[0.06] dark:ring-white/[0.08] flex items-center gap-3">
                 <span className="w-[42px] h-[42px] rounded-[10px] bg-white dark:bg-slate-900 ring-1 ring-black/[0.07] dark:ring-white/[0.08] grid place-items-center flex-shrink-0">
@@ -2747,6 +2760,12 @@ export function ImageConverter() {
                   </span>
                 </span>
               </div>
+              {selected.fixedSize && tooSmallFor(selected.outputWidth, selected.outputHeight) && (
+                <p className="mt-2 flex items-start gap-1.5 text-[11.5px] leading-snug text-amber-700 dark:text-amber-400">
+                  <AlertTriangle size={12} className="flex-shrink-0 mt-[2px]" aria-label="Photo is smaller than this size" />
+                  <span>Your photo is {selected.naturalWidth} × {selected.naturalHeight}, smaller than this size, so it may look soft.</span>
+                </p>
+              )}
               </div>
                     {/* Eraser controls (shown in erase mode) */}
                     {mode === "erase" && (
@@ -2816,33 +2835,9 @@ export function ImageConverter() {
                         </p>
                       </div>
                     )}
-              <div className="[&>div]:!rounded-none [&>div]:!border-0 [&>div]:!shadow-none [&>div]:!bg-transparent border-b border-black/[0.07] dark:border-white/[0.08] px-0.5 py-0.5">
-                    {/* Border and shadow */}
-                    {frameToolsAvailable ? (
-                      <BorderShadowCard
-                        frame={selected.frame}
-                        layout={selectedFrameLayout}
-                        outputWidth={selected.outputWidth}
-                        outputHeight={selected.outputHeight}
-                        format={outputFormat}
-                        imageCount={images.length}
-                        isCutout={selected.bgRemoved}
-                        edgeBright={edgeBright}
-                        onChange={updateFrame}
-                        onReset={resetFrame}
-                        onApplyToAll={applyFrameToAll}
-                      />
-                    ) : selectedFrameLayout && (
-                      <p className="px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 text-[12px] text-slate-500 dark:text-slate-400">
-                        Border and shadow are hidden while you work on the image. They come back when you finish.
-                      </p>
-                    )}
-              </div>
+                    <ToolkitSection id="format" title="Format and quality" defaultOpen summary={<>{outputFormat === "webp" ? "WebP" : outputFormat.toUpperCase()}{outputFormat !== "png" ? ` · ${quality}%` : ""}</>}>
                     {formatChoices.length > 1 ? (
-                    <div className="tk-sec">
-                      <Label className="text-[12px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2 block">
-                        Output Format
-                      </Label>
+                    <div>
                       <div className="flex gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
                         {formatChoices.map((fmt) => (
                           <button
@@ -2866,17 +2861,13 @@ export function ImageConverter() {
                       )}
                     </div>
                     ) : (
-                      <div className="tk-sec flex items-center gap-2 text-[13px]">
-                        <span className="font-semibold text-slate-900 dark:text-white">Format</span>
-                        <span className="ml-auto text-[12px] text-slate-500 dark:text-slate-400">Set for your site</span>
-                        <span className="px-2 h-6 inline-flex items-center rounded-[7px] bg-slate-50 dark:bg-slate-800 ring-1 ring-inset ring-black/[0.08] dark:ring-white/10 text-[12px] font-semibold text-slate-900 dark:text-white">
-                          {outputFormat === "webp" ? "WebP" : outputFormat.toUpperCase()}
-                        </span>
-                      </div>
+                      <p className="flex items-center gap-2 text-[12.5px] text-slate-500 dark:text-slate-400">
+                        <span className="px-2 h-6 inline-flex items-center rounded-[7px] bg-slate-50 dark:bg-slate-800 ring-1 ring-inset ring-black/[0.08] dark:ring-white/10 text-[12px] font-semibold text-slate-700 dark:text-slate-200">{outputFormat === "webp" ? "WebP" : outputFormat.toUpperCase()}</span>
+                        Set for your site
+                      </p>
                     )}
-                    {/* Quality (only for lossy formats) */}
                     {outputFormat !== "png" && (
-                      <div className="tk-sec">
+                      <div className="mt-4">
                         <div className="flex items-center justify-between mb-2">
                           <Label className="text-[12px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                             Quality
@@ -2899,20 +2890,85 @@ export function ImageConverter() {
                         </div>
                       </div>
                     )}
-                    {/* Background Removal */}
-                    <div className="tk-sec">
-                      <div className="flex items-center justify-between mb-2">
-                        <Label className="text-[12px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                          <Sparkles size={12} />
-                          Background
-                        </Label>
-                        {selected.bgRemoved && (
-                          <span className="text-[10px] font-medium text-slate-600 dark:text-slate-200 flex items-center gap-1">
-                            <Check size={10} />
-                            Removed
-                          </span>
+                    </ToolkitSection>
+                    <ToolkitSection id="details" title="Name and file size" defaultOpen summary={selected.convertedSize ? formatBytes(selected.convertedSize) : formatBytes(selected.originalSize)}>
+                    <div className="space-y-2">
+
+                      {/* Editable file name */}
+                      {naming && (
+                        <p className="text-[11px] leading-snug text-slate-500 dark:text-slate-400 -mt-1 mb-2">
+                          Name it {naming.hint ? <span className="font-medium">{naming.hint.toLowerCase()}</span> : "by page and content"}
+                          {naming.example ? <>, for example <span className="font-mono">{naming.example}</span></> : null}. Click the name to rename.
+                        </p>
+                      )}
+
+                      <div className="grid grid-cols-2 gap-y-1.5 text-[12px]">
+                        <span className="text-slate-400 dark:text-slate-500">Source</span>
+                        <span className="text-slate-700 dark:text-slate-300 text-right font-mono">
+                          {selected.originalFormat}
+                        </span>
+                        <span className="text-slate-400 dark:text-slate-500">Original size</span>
+                        <span className="text-slate-700 dark:text-slate-300 text-right font-mono">
+                          {formatBytes(selected.originalSize)}
+                        </span>
+                        <span className="text-slate-400 dark:text-slate-500">Original dims</span>
+                        <span className="text-slate-700 dark:text-slate-300 text-right font-mono">
+                          {selected.naturalWidth}×{selected.naturalHeight}
+                        </span>
+                        <span className="text-slate-400 dark:text-slate-500">Output dims</span>
+                        <span className="text-slate-900 dark:text-slate-200 text-right font-mono font-medium">
+                          {selectedFrameLayout?.fileWidth ?? selected.outputWidth}×{selectedFrameLayout?.fileHeight ?? selected.outputHeight}
+                        </span>
+                        <span className="text-slate-400 dark:text-slate-500">Output format</span>
+                        <span className="text-slate-900 dark:text-slate-200 text-right font-mono font-medium">
+                          {outputFormat.toUpperCase()}
+                        </span>
+                        {selected.converted && selected.convertedSize != null && (
+                          <>
+                            <span className="text-slate-400 dark:text-slate-500">Output size</span>
+                            <span className="text-slate-900 dark:text-slate-200 text-right font-mono font-medium">
+                              {formatBytes(selected.convertedSize)}
+                            </span>
+                            {/* A border and shadow can make the file bigger than the original. */}
+                            <span className="text-slate-400 dark:text-slate-500">
+                              {selected.convertedSize > selected.originalSize ? "File size" : "Savings"}
+                            </span>
+                            <span className="text-slate-900 dark:text-slate-200 text-right font-mono font-medium">
+                              {selected.convertedSize > selected.originalSize
+                                ? `${Math.round((selected.convertedSize / selected.originalSize - 1) * 100)}% larger`
+                                : `${Math.round((1 - selected.convertedSize / selected.originalSize) * 100)}% smaller`}
+                            </span>
+                          </>
                         )}
                       </div>
+                    </div>
+                    </ToolkitSection>
+                    <ToolkitSection id="frame" flush title="Border and shadow" summary={[selected.frame.borderOn && "Border", selected.frame.shadowOn && "Shadow"].filter(Boolean).join(" and ") || "Off"}>
+              <div className="[&>div]:!rounded-none [&>div]:!border-0 [&>div]:!shadow-none [&>div]:!bg-transparent [&>div]:!pt-0 [&>div>label:first-child]:hidden px-0.5">
+                    {/* Border and shadow */}
+                    {frameToolsAvailable ? (
+                      <BorderShadowCard
+                        frame={selected.frame}
+                        layout={selectedFrameLayout}
+                        outputWidth={selected.outputWidth}
+                        outputHeight={selected.outputHeight}
+                        format={outputFormat}
+                        imageCount={images.length}
+                        isCutout={selected.bgRemoved}
+                        edgeBright={edgeBright}
+                        onChange={updateFrame}
+                        onReset={resetFrame}
+                        onApplyToAll={applyFrameToAll}
+                      />
+                    ) : selectedFrameLayout && (
+                      <p className="px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 text-[12px] text-slate-500 dark:text-slate-400">
+                        Border and shadow are hidden while you work on the image. They come back when you finish.
+                      </p>
+                    )}
+              </div>
+                    </ToolkitSection>
+                    <ToolkitSection id="background" title="Background" summary={selected.bgRemoved ? "Removed" : "Original"}>
+                    <div>
                       {selected.bgRemoved ? (
                         <div className="space-y-2">
                           <div className="flex items-center gap-2 px-3 py-2.5 rounded-lg bg-slate-50 dark:bg-white/[0.04] border border-black/[0.08] dark:border-white/[0.08]">
@@ -2965,21 +3021,10 @@ export function ImageConverter() {
                         </div>
                       )}
                     </div>
-                    {/* AI Enhance / Upscale (upscaling matters most to clients). */}
+                    </ToolkitSection>
                     {enhanceAllowed && (
-                    <div className="tk-sec">
-                      <div className="flex items-center justify-between mb-2">
-                        <Label className="text-[12px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                          <Wand2 size={12} />
-                          AI Enhance
-                        </Label>
-                        {selected.enhanced && (
-                          <span className="text-[10px] font-medium text-slate-600 dark:text-slate-200 flex items-center gap-1">
-                            <Check size={10} />
-                            {selected.enhanceLabel || "Enhanced"}
-                          </span>
-                        )}
-                      </div>
+                    <ToolkitSection id="enhance" title="Enhance" summary={selected.enhanced ? (selected.enhanceLabel || "Enhanced") : "Off"}>
+                    <div>
 
                       <div className="space-y-2">
                         {/* Applied-enhancement chip with undo for the most recent op.
@@ -3067,15 +3112,12 @@ export function ImageConverter() {
                         </p>
                       </div>
                     </div>
+                    </ToolkitSection>
                     )}
-                    {/* Alt Text */}
                     {altTextAllowed && (
-                    <div className="tk-sec">
-                      <div className="flex items-center justify-between mb-2">
-                        <Label className="text-[12px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                          <FileImage size={12} />
-                          Alt Text
-                        </Label>
+                    <ToolkitSection id="alt" title="Alt text" summary={selected.altText.trim() ? "Written" : "None yet"}>
+                    <div>
+                      <div className="flex justify-end mb-2">
                         <button
                           onClick={() => generateAltText(selected.id)}
                           disabled={selected.altTextGenerating}
@@ -3099,62 +3141,8 @@ export function ImageConverter() {
                         <p className="text-[10px] text-slate-400 mt-1">{selected.altText.length} characters</p>
                       )}
                     </div>
+                    </ToolkitSection>
                     )}
-                    {/* Info card */}
-                    <div className="tk-sec space-y-2">
-                      <div className="flex items-center gap-1.5 text-[12px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">
-                        <Info size={12} />
-                        Details
-                      </div>
-
-                      {/* Editable file name */}
-                      {naming && (
-                        <p className="text-[11px] leading-snug text-slate-500 dark:text-slate-400 -mt-1 mb-2">
-                          Name it {naming.hint ? <span className="font-medium">{naming.hint.toLowerCase()}</span> : "by page and content"}
-                          {naming.example ? <>, for example <span className="font-mono">{naming.example}</span></> : null}. Click the name to rename.
-                        </p>
-                      )}
-
-                      <div className="grid grid-cols-2 gap-y-1.5 text-[12px]">
-                        <span className="text-slate-400 dark:text-slate-500">Source</span>
-                        <span className="text-slate-700 dark:text-slate-300 text-right font-mono">
-                          {selected.originalFormat}
-                        </span>
-                        <span className="text-slate-400 dark:text-slate-500">Original size</span>
-                        <span className="text-slate-700 dark:text-slate-300 text-right font-mono">
-                          {formatBytes(selected.originalSize)}
-                        </span>
-                        <span className="text-slate-400 dark:text-slate-500">Original dims</span>
-                        <span className="text-slate-700 dark:text-slate-300 text-right font-mono">
-                          {selected.naturalWidth}×{selected.naturalHeight}
-                        </span>
-                        <span className="text-slate-400 dark:text-slate-500">Output dims</span>
-                        <span className="text-slate-900 dark:text-slate-200 text-right font-mono font-medium">
-                          {selectedFrameLayout?.fileWidth ?? selected.outputWidth}×{selectedFrameLayout?.fileHeight ?? selected.outputHeight}
-                        </span>
-                        <span className="text-slate-400 dark:text-slate-500">Output format</span>
-                        <span className="text-slate-900 dark:text-slate-200 text-right font-mono font-medium">
-                          {outputFormat.toUpperCase()}
-                        </span>
-                        {selected.converted && selected.convertedSize != null && (
-                          <>
-                            <span className="text-slate-400 dark:text-slate-500">Output size</span>
-                            <span className="text-slate-900 dark:text-slate-200 text-right font-mono font-medium">
-                              {formatBytes(selected.convertedSize)}
-                            </span>
-                            {/* A border and shadow can make the file bigger than the original. */}
-                            <span className="text-slate-400 dark:text-slate-500">
-                              {selected.convertedSize > selected.originalSize ? "File size" : "Savings"}
-                            </span>
-                            <span className="text-slate-900 dark:text-slate-200 text-right font-mono font-medium">
-                              {selected.convertedSize > selected.originalSize
-                                ? `${Math.round((selected.convertedSize / selected.originalSize - 1) * 100)}% larger`
-                                : `${Math.round((1 - selected.convertedSize / selected.originalSize) * 100)}% smaller`}
-                            </span>
-                          </>
-                        )}
-                      </div>
-                    </div>
                     <div className="tk-sec space-y-2">
                       {outputFormat === "webp" &&
                         !exportNotice &&
