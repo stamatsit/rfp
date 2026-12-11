@@ -328,14 +328,19 @@ router.get("/status", async (_req: Request, res: Response) => {
 const TOOLKIT_PLAN_PROMPT = `You plan photo edits for a web image tool. The user gives a goal in plain words and a set of photos. Reply with one JSON object and nothing else.
 
 Shape:
-{"reply": string, "needsAnswer": boolean, "format": "keep"|"webp"|"png"|"jpeg", "quality": number, "finish": "none"|"download", "photos": [{"index": number, "size": {"kind": "keep"|"preset"|"custom", "preset": string, "width": number, "height": number}, "subject": {"x": number, "y": number, "w": number, "h": number}, "removeBackground": boolean, "border": "keep"|"none"|"thin"|"medium"|"thick", "shadow": "keep"|"off"|"on", "fileName": string, "altText": string, "note": string}]}
+{"reply": string, "needsAnswer": boolean, "format": "keep"|"webp"|"png"|"jpeg", "quality": number, "finish": "none"|"download", "photos": [{"index": number, "size": {"kind": "keep"|"preset"|"custom", "preset": string, "width": number, "height": number}, "subject": {"x": number, "y": number, "w": number, "h": number}, "erase": [{"label": string, "x": number, "y": number, "w": number, "h": number}], "removeBackground": boolean, "border": "keep"|"none"|"thin"|"medium"|"thick", "shadow": "keep"|"off"|"on", "fileName": string, "altText": string, "note": string}]}
 
 Rules:
 - "reply" is one or two plain sentences saying what you will do. No dashes used as punctuation.
 - If the goal cannot be planned without one more fact, set "needsAnswer" true, put the single question in "reply", and return "photos": [].
 - Include one entry per photo the goal applies to, using its index. Leave out photos the goal excludes.
+- The message says which photo is open on screen. "This photo", "this one" and "the current photo" mean that photo only. With no such words, the goal applies to every photo.
+- To give one photo more than one size, repeat its entry once per size, each with the other fields filled in the same way.
+- When the goal names a use (banner, hero, thumbnail, profile picture, a social network) and exactly one preset clearly fits, use it and name it in "reply". When the candidates have different shapes, or none fits and no shape is given, ask which one, offering up to three by name.
+- A plain shape is never a reason to ask. For "square", "16:9", "4:3", "portrait", "story" and the like, use the first preset in the list with that shape. Two presets of the same shape and size are the same thing: pick the first.
 - size: use "preset" with the exact preset name from the list when the goal names a place or shape that matches one. Use "custom" with width and height in pixels when the goal gives numbers or a shape with no matching preset. Use "keep" when the goal does not ask for a new size or shape. Never pick a size the goal did not ask for.
 - subject: the box around what must stay in the picture (faces and the main subject), as fractions of the photo from its top left, each 0 to 1. Always fill it in. Keep faces whole with some room above the head.
+- erase: only when the goal asks to remove or erase a thing from the picture (a sign, a person in the back, a cable, a logo). One box per thing, tight around all of it and its shadow, as fractions of the photo from its top left. "label" is two or three words naming it. Never box the main subject. If the thing is not in a photo, leave that photo's list empty and say so in its "note". Otherwise [].
 - removeBackground, border, shadow: only when the goal asks. Otherwise false, "keep", "keep".
 - fileName: only when the goal asks for names. Lowercase words joined by hyphens, no extension, describing the photo. Otherwise "".
 - altText: only when the goal asks for alt text or descriptions. Under 125 characters, no "image of". Otherwise "".
@@ -346,14 +351,13 @@ Rules:
 
 // AI assistant plan (Image Toolkit): turns a plain goal into edit steps the editor runs itself
 router.post("/toolkit-plan", async (req: Request, res: Response) => {
-  // Soft launch: one account only (matches ERIC_ONLY in the client's lib/featureAccess.ts)
-  if (((req as any).session?.userEmail || "").trim().toLowerCase() !== "eric.yerke@stamats.com") return res.status(403).json({ error: "Not available" })
+  // Stamats staff only: this route sits behind the staff session, and the client portal has no button for it.
   if (!process.env.OPENAI_API_KEY) return res.status(503).json({ error: "OpenAI not configured" })
   const { default: OpenAI } = await import("openai")
   const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY })
-  const { goal, photos, sizes, formats } = req.body || {}
+  const { goal, photos, sizes, formats, open } = req.body || {}
   if (typeof goal !== "string" || !goal.trim()) return res.status(400).json({ error: "A goal is required" })
-  if (!Array.isArray(photos) || photos.length < 1 || photos.length > 12) return res.status(400).json({ error: "Send 1 to 12 photos" })
+  if (!Array.isArray(photos) || photos.length < 1 || photos.length > 24) return res.status(400).json({ error: "Send 1 to 24 photos" })
   if (photos.some((p: any) => !p || typeof p.image !== "string" || p.image.length > 400_000)) return res.status(400).json({ error: "Photo previews are missing or too large" })
   try {
     const sizeList = (Array.isArray(sizes) ? sizes : []).slice(0, 80)
@@ -361,7 +365,7 @@ router.post("/toolkit-plan", async (req: Request, res: Response) => {
     const allowed = (Array.isArray(formats) ? formats : []).filter((f: any) => ["webp", "png", "jpeg"].includes(f))
     const content: any[] = [{
       type: "text",
-      text: `Goal: ${goal.trim().slice(0, 1200)}\n\nAllowed formats: ${allowed.join(", ") || "webp"}\n\nPreset sizes:\n${sizeList || "(none)"}\n\nPhotos follow in order.`,
+      text: `Goal: ${goal.trim().slice(0, 1200)}\n\nAllowed formats: ${allowed.join(", ") || "webp"}\n\nPreset sizes:\n${sizeList || "(none)"}\n\nPhoto ${Math.min(photos.length - 1, Math.max(0, Number(open) || 0))} is the one open on screen.\n\nPhotos follow in order.`,
     }]
     photos.forEach((p: any, i: number) => {
       content.push({ type: "text", text: `Photo ${i}: "${String(p.name ?? "").slice(0, 120)}", ${Number(p.width) || 0} x ${Number(p.height) || 0} px` })
@@ -371,7 +375,7 @@ router.post("/toolkit-plan", async (req: Request, res: Response) => {
       model: "gpt-5.6-luna",
       messages: [{ role: "system", content: TOOLKIT_PLAN_PROMPT }, { role: "user", content }],
       response_format: { type: "json_object" },
-      max_completion_tokens: 4000,
+      max_completion_tokens: 9000,
     })
     const plan = JSON.parse(completion.choices[0]?.message?.content || "{}")
     return res.json({ plan })

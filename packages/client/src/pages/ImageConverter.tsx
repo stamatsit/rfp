@@ -55,9 +55,7 @@ import { LIBRARY_MIME, tidyName, type SavedEdits } from "@/lib/portalLibrary"
 import { toast } from "@/hooks/useToast"
 import { ToolkitSection } from "@/components/image-toolkit/ToolkitSection"
 import { ToolkitAssistant } from "@/components/image-toolkit/ToolkitAssistant"
-import { AGENT_MAX_PHOTOS, agentThumb, cropRectFor, sanitizePlan, type AgentPlan } from "@/lib/toolkitAgent"
-import { useAuth } from "@/contexts/AuthContext"
-import { ERIC_ONLY, canAccess } from "@/lib/featureAccess"
+import { AGENT_MAX_PHOTOS, agentThumb, cropRectFor, fitSize, mapBox, sanitizePlan, type AgentPlan } from "@/lib/toolkitAgent"
 import { BorderShadowCard } from "@/components/image-toolkit/BorderShadowCard"
 import {
   BACKDROP_COLORS,
@@ -419,6 +417,8 @@ interface ImageItem {
   libraryId?: string | null
   /** Client preset (website block) the current crop was made for. */
   blockLabel?: string | null
+  /** Where the current crop sits on the original photo (original pixels), when that is known. */
+  cropRect?: { x: number; y: number; width: number; height: number } | null
 }
 
 type Mode = "convert" | "crop" | "erase"
@@ -838,6 +838,7 @@ export function ImageConverter() {
         naturalWidth: selected.outputWidth,
         naturalHeight: selected.outputHeight,
         blockLabel: presetKey ? presetFor(presetKey)?.label ?? null : null,
+        cropRect: selected.src === selected.originalSrc ? croppedAreaPixels : null,
       })
       setMode("convert")
       resetCropState()
@@ -1164,62 +1165,111 @@ export function ImageConverter() {
   }
 
   // ---- Assistant: the AI plans, the editor does the work ----
-  // Soft launch: staff editor only, and only for the ERIC_ONLY account (the API enforces the same).
-  const { user: staffUser } = useAuth()
-  const assistantAllowed = !isPortal && canAccess(ERIC_ONLY, staffUser?.email)
+  // Stamats staff editor only. Never the client portal: photos go to an AI service for planning.
+  const assistantAllowed = !isPortal
   const [assistantOpen, setAssistantOpen] = useState(false)
   const agentPhotosRef = useRef<ImageItem[]>([])
-  const agentUndoRef = useRef<{ images: ImageItem[]; outputFormat: typeof outputFormat; quality: number; selectedId: typeof selectedId } | null>(null)
+  const agentUndoRef = useRef<{ before: ImageItem[]; added: number[]; outputFormat: typeof outputFormat; quality: number } | null>(null)
+  const [agentCanUndo, setAgentCanUndo] = useState(false)
   const agentDownloadRef = useRef<() => void>(() => {})
 
   const agentPlan = async (goal: string): Promise<AgentPlan> => {
     const batch = images.slice(0, AGENT_MAX_PHOTOS)
     agentPhotosRef.current = batch
+    // One entry per name: the same label in two groups would only make the AI ask which.
     const sizes = presetGroups.flatMap((g) => g.presets.map((s) => ({ label: s.label, width: s.width, height: s.height })))
+      .filter((s, i, all) => all.findIndex((o) => o.label === s.label) === i)
     const photos = await Promise.all(batch.map(async (img) => ({ name: img.fileName, ...(await agentThumb(img.src)) })))
     const headers = await toolkit.headers({ "Content-Type": "application/json" })
     const res = await fetch(`${toolkit.aiBase}/toolkit-plan`, {
       method: "POST",
       credentials: "include",
       headers,
-      body: JSON.stringify({ goal, photos, sizes, formats: formatChoices }),
+      body: JSON.stringify({ goal, photos, sizes, formats: formatChoices, open: Math.max(0, batch.findIndex((img) => img.id === selectedId)) }),
     })
     if (!res.ok) throw new Error(res.status === 403 ? "The assistant is not turned on for this account." : "The assistant could not make a plan. Try again.")
     const data = await res.json()
     const plan = sanitizePlan(data.plan, batch.length, sizes, formatChoices)
-    // Say so up front when a photo will be stretched to reach the size.
+    // Work out each cut from the real photo, so the plan can show it and say when a photo is too small.
     for (const step of plan.photos) {
-      const src = photos[step.index]
-      if (step.size && src && !step.note && (step.size.width > src.width || step.size.height > src.height)) step.note = "Photo is smaller than this size, so it will look soft."
+      const img = batch[step.index]!
+      const seen = photos[step.index]!
+      if (!step.size) continue
+      let base = { src: img.src, width: seen.width, height: seen.height, fromOriginal: !img.cropApplied && img.src === img.originalSrc }
+      // A photo cropped earlier is cut again from its original, so a second request never crops a crop.
+      const through = img.cropApplied && !img.bgRemoved && !img.enhanced ? img.cropRect : null
+      if (through) {
+        const el = await createImage(img.originalSrc)
+        if (through.x + through.width <= el.naturalWidth + 1 && through.y + through.height <= el.naturalHeight + 1) {
+          base = { src: img.originalSrc, width: el.naturalWidth, height: el.naturalHeight, fromOriginal: true }
+          step.subject = mapBox(step.subject, through, base.width, base.height)
+          step.erase = step.erase.map((e) => ({ ...mapBox(e, through, base.width, base.height), label: e.label }))
+        }
+      }
+      step.base = base
+      step.rect = cropRectFor(base.width, base.height, step.size.width, step.size.height, step.subject)
+      step.fit = fitSize(step.rect, step.size.width, step.size.height)
+      // The plan row already says this in plain words.
+      if (step.fit) step.note = ""
     }
     return plan
   }
 
-  const agentRun = async (plan: AgentPlan, onStep: (done: number, total: number, label: string) => void) => {
-    agentUndoRef.current = { images, outputFormat, quality, selectedId }
+  const agentRun = async (plan: AgentPlan, stretch: boolean, onStep: (done: number, total: number, label: string) => void) => {
+    const touched = new Map<number, ImageItem>()
+    const added: number[] = []
+    const copiesOf = new Map<number, number>()
+    const usedNames = new Set<string>()
     const failed: string[] = []
     let madeCutout = false
-    for (let n = 0; n < plan.photos.length; n++) {
+    const total = plan.photos.length
+    for (let n = 0; n < total; n++) {
       const step = plan.photos[n]!
       const img = agentPhotosRef.current[step.index]
       if (!img) continue
       try {
         const patch: Partial<ImageItem> = {}
-        let src = img.src
-        if (step.size) {
-          onStep(n, plan.photos.length, `Cropping ${img.fileName}...`)
+        let src = step.base?.src ?? img.src
+        if (step.erase.length) {
+          onStep(n, total, `Erasing ${step.erase.map((e) => e.label).join(" and ")} from ${img.fileName}...`)
           const el = await createImage(src)
-          const rect = cropRectFor(el.naturalWidth, el.naturalHeight, step.size.width, step.size.height, step.subject)
-          src = await cropToDataURL(src, rect, step.size.width, step.size.height)
+          const canvas = document.createElement("canvas")
+          canvas.width = el.naturalWidth; canvas.height = el.naturalHeight
+          canvas.getContext("2d")!.drawImage(el, 0, 0)
+          const mask = document.createElement("canvas")
+          mask.width = canvas.width; mask.height = canvas.height
+          const m = mask.getContext("2d")!
+          m.fillStyle = "#000"; m.fillRect(0, 0, mask.width, mask.height)
+          m.fillStyle = "#fff"
+          for (const e of step.erase) {
+            // The AI's box is rough: cover a little more than it drew.
+            const w = e.w * mask.width, h = e.h * mask.height
+            const pad = Math.max(w, h) * 0.08
+            m.beginPath()
+            m.roundRect(e.x * mask.width - pad, e.y * mask.height - pad, w + pad * 2, h + pad * 2, Math.min(w, h) * 0.25)
+            m.fill()
+          }
+          const filled = await inpaintCanvas(canvas, mask)
+          if (!filled) throw new Error("Nothing was erased")
+          src = filled.toDataURL("image/png")
+          // The erase lives in this version only, so it can no longer be re-cut from the original.
+          Object.assign(patch, { src, converted: false, cropRect: null })
+        }
+        let outW = img.outputWidth, outH = img.outputHeight
+        if (step.size && step.rect) {
+          onStep(n, total, `Cropping ${img.fileName}...`)
+          const out = !stretch && step.fit ? step.fit : step.size
+          outW = out.width; outH = out.height
+          src = await cropToDataURL(src, step.rect, outW, outH)
           Object.assign(patch, {
             src, cropApplied: true, fixedSize: true, converted: false,
-            naturalWidth: step.size.width, naturalHeight: step.size.height,
-            outputWidth: step.size.width, outputHeight: step.size.height,
-            blockLabel: step.size.preset,
+            naturalWidth: outW, naturalHeight: outH, outputWidth: outW, outputHeight: outH,
+            blockLabel: out === step.size ? step.size.preset : null,
+            cropRect: step.base?.fromOriginal && !step.erase.length ? step.rect : null,
           })
         }
         if (step.removeBackground) {
-          onStep(n, plan.photos.length, `Removing the background of ${img.fileName}...`)
+          onStep(n, total, `Removing the background of ${img.fileName}...`)
           // Data URL to blob without fetch: the production CSP blocks fetching data URLs.
           const [head, b64] = src.split(",")
           const bin = atob(b64 ?? "")
@@ -1233,7 +1283,6 @@ export function ImageConverter() {
             reader.readAsDataURL(cutout)
           })
           Object.assign(patch, { preBgSrc: src, src: cutSrc, bgRemoved: true, converted: false })
-          src = cutSrc
           madeCutout = true
         }
         if (step.border !== "keep" || step.shadow !== "keep") {
@@ -1243,18 +1292,35 @@ export function ImageConverter() {
           if (step.shadow !== "keep") frame.shadowOn = step.shadow === "on"
           Object.assign(patch, { frame, converted: false })
         }
-        if (step.fileName) {
-          const ext = img.fileName.match(/\.[^.]+$/)?.[0] ?? ""
-          patch.fileName = `${step.fileName}${ext}`
-        }
+        const ext = img.fileName.match(/\.[^.]+$/)?.[0] ?? ""
+        let stem = step.fileName || img.fileName.slice(0, img.fileName.length - ext.length)
+        // Two versions of one photo need two names.
+        if (step.copy && (usedNames.has(stem) || !step.fileName)) stem = `${stem}-${outW}x${outH}`
+        usedNames.add(stem)
+        if (step.fileName || step.copy) patch.fileName = `${stem}${ext}`
         if (step.altText) patch.altText = step.altText
-        updateImage(img.id, patch)
+
+        if (step.copy) {
+          const copy: ImageItem = { ...img, ...patch, id: nextId++, libraryId: null, converted: false }
+          const after = copiesOf.get(img.id) ?? img.id
+          copiesOf.set(img.id, copy.id)
+          added.push(copy.id)
+          setImages((prev) => {
+            const at = prev.findIndex((p) => p.id === after)
+            return at < 0 ? [...prev, copy] : [...prev.slice(0, at + 1), copy, ...prev.slice(at + 1)]
+          })
+        } else {
+          if (!touched.has(img.id)) touched.set(img.id, img)
+          updateImage(img.id, patch)
+        }
       } catch (err) {
         console.error("Assistant step failed:", err)
         failed.push(img.fileName)
       }
-      onStep(n + 1, plan.photos.length, "")
+      onStep(n + 1, total, "")
     }
+    agentUndoRef.current = { before: [...touched.values()], added, outputFormat, quality }
+    setAgentCanUndo(true)
     let format = plan.format ?? outputFormat
     // A cutout needs transparency, which JPG cannot hold.
     if (madeCutout && format === "jpeg") format = formatChoices.find((f) => f !== "jpeg") ?? format
@@ -1268,14 +1334,17 @@ export function ImageConverter() {
     return { failed }
   }
 
+  // Puts back only what the last run touched, so photos added or edited since are left alone.
   const agentUndo = () => {
     const snap = agentUndoRef.current
     if (!snap) return
-    setImages(snap.images)
+    const before = new Map(snap.before.map((img) => [img.id, img]))
+    setImages((prev) => prev.filter((img) => !snap.added.includes(img.id)).map((img) => before.get(img.id) ?? img))
+    if (selectedId !== null && snap.added.includes(selectedId)) setSelectedId(snap.before[0]?.id ?? images[0]?.id ?? null)
     setOutputFormat(snap.outputFormat)
     setQuality(snap.quality)
-    setSelectedId(snap.selectedId)
     agentUndoRef.current = null
+    setAgentCanUndo(false)
   }
 
   // ---- Download all (ZIP) ----
@@ -1954,7 +2023,7 @@ export function ImageConverter() {
     }
     const src = eraserSourceRef.current
     if (src && eraserUndoRef.current.length > 0) {
-      updateImage(selected.id, { src: src.toDataURL("image/png"), converted: false })
+      updateImage(selected.id, { src: src.toDataURL("image/png"), converted: false, cropRect: null })
     }
     setMode("convert")
   }, [eraserProcessing, selected, updateImage])
@@ -2102,6 +2171,7 @@ export function ImageConverter() {
       ? `Download the finished file, or save it to ${libraryName}. The original is always kept, so you can reopen a photo and change it later.`
       : "Download the finished file in the format you picked. Nothing is uploaded: conversion happens in your browser." },
     { target: "batch", title: "Work on several at once", body: "Add more photos here and switch between them. With more than one, you can rename them together and download everything as a ZIP." },
+    { target: "assistant", title: "Assistant (in testing)", body: "Say what you want in plain words, such as \"make these square and name them\". It shows a plan first and changes nothing until you press Do it. It is new and can get things wrong, so check the results." },
     { target: "capture", title: "Capture from a web page", body: "Pull the images straight off any web page by its address, then resize and convert them here like any other photo." },
     { target: "tour-help", title: "That's the tour", body: "Click this icon whenever you want to see it again." },
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2377,11 +2447,13 @@ export function ImageConverter() {
               <button
                 type="button"
                 data-assistant-open
+                data-tour="assistant"
                 onClick={() => setAssistantOpen(true)}
                 className="flex items-center gap-1.5 h-9 px-3 rounded-[10px] text-[13px] font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
               >
                 <Sparkles size={14} />
                 Assistant
+                <span className="rounded-full bg-[#C41230]/10 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide text-[#a50e27] dark:text-rose-300">Beta</span>
               </button>
             )}
             {!isPortal && (
@@ -3841,6 +3913,7 @@ export function ImageConverter() {
           onPlan={agentPlan}
           onRun={agentRun}
           onUndo={agentUndo}
+          canUndo={agentCanUndo}
         />
       )}
       {tourStage === "welcome" && <ToolkitWelcome onStart={startTour} onSkip={() => { markTourSeen(); setTourStage("off") }} />}

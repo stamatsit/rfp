@@ -8,11 +8,25 @@ export type AgentFormat = "webp" | "png" | "jpeg"
 
 export interface AgentBox { x: number; y: number; w: number; h: number }
 
+export interface AgentRect { x: number; y: number; width: number; height: number }
+
 export interface AgentPhotoPlan {
   index: number
+  /** A second entry for the same photo: the editor makes a copy for it. */
+  copy: boolean
   /** null keeps the photo's size and shape. */
   size: { width: number; height: number; preset: string | null } | null
   subject: AgentBox
+  /** Things to erase, as boxes on the photo the AI saw (fractions). */
+  erase: Array<AgentBox & { label: string }>
+  /**
+   * Filled in by the editor after planning, from the real photo:
+   * `base` is what the crop is cut from, `rect` the cut in base pixels, `fit`
+   * the largest size the photo supports when it is too small for `size`.
+   */
+  base?: { src: string; width: number; height: number; fromOriginal: boolean }
+  rect?: AgentRect
+  fit?: { width: number; height: number } | null
   removeBackground: boolean
   border: "keep" | "none" | "thin" | "medium" | "thick"
   shadow: "keep" | "off" | "on"
@@ -32,7 +46,7 @@ export interface AgentPlan {
 
 export interface AgentSize { label: string; width: number; height: number }
 
-export const AGENT_MAX_PHOTOS = 12
+export const AGENT_MAX_PHOTOS = 24
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n))
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : Number(v) || 0)
@@ -40,12 +54,11 @@ const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice
 
 /** The model's JSON is untrusted: keep only what the editor can act on. */
 export function sanitizePlan(raw: any, photoCount: number, sizes: AgentSize[], formats: readonly AgentFormat[]): AgentPlan {
-  const seen = new Set<number>()
+  const seen = new Map<number, string[]>()
   const photos: AgentPhotoPlan[] = []
   for (const p of Array.isArray(raw?.photos) ? raw.photos : []) {
     const index = Math.round(num(p?.index))
-    if (index < 0 || index >= photoCount || seen.has(index)) continue
-    seen.add(index)
+    if (index < 0 || index >= photoCount || photos.length >= 60) continue
 
     let size: AgentPhotoPlan["size"] = null
     const kind = p?.size?.kind
@@ -66,11 +79,27 @@ export function sanitizePlan(raw: any, photoCount: number, sizes: AgentSize[], f
     const sh = clamp(num(p?.subject?.h), 0, 1 - sy)
     const subject = sw > 0.02 && sh > 0.02 ? { x: sx, y: sy, w: sw, h: sh } : { x: 0.25, y: 0.2, w: 0.5, h: 0.5 }
 
+    const erase: AgentPhotoPlan["erase"] = []
+    for (const e of Array.isArray(p?.erase) ? p.erase.slice(0, 4) : []) {
+      const ex = clamp(num(e?.x), 0, 1), ey = clamp(num(e?.y), 0, 1)
+      const ew = clamp(num(e?.w), 0, 1 - ex), eh = clamp(num(e?.h), 0, 1 - ey)
+      // A box over most of the photo is a misread, not an object to remove.
+      if (ew > 0.01 && eh > 0.01 && ew * eh < 0.4) erase.push({ x: ex, y: ey, w: ew, h: eh, label: str(e?.label, 40) || "object" })
+    }
+
+    // The same photo may appear more than once, for a second size. Identical repeats are dropped.
+    const sizeKey = size ? `${size.width}x${size.height}` : "keep"
+    const before = seen.get(index) ?? []
+    if (before.includes(sizeKey)) continue
+    seen.set(index, [...before, sizeKey])
+
     const fileName = str(p?.fileName, 80).toLowerCase().replace(/\.[a-z0-9]{2,5}$/, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")
     photos.push({
       index,
+      copy: before.length > 0,
       size,
       subject,
+      erase,
       removeBackground: p?.removeBackground === true,
       border: ["none", "thin", "medium", "thick"].includes(p?.border) ? p.border : "keep",
       shadow: ["off", "on"].includes(p?.shadow) ? p.shadow : "keep",
@@ -79,7 +108,7 @@ export function sanitizePlan(raw: any, photoCount: number, sizes: AgentSize[], f
       note: str(p?.note, 140),
     })
   }
-  photos.sort((a, b) => a.index - b.index)
+  photos.sort((a, b) => a.index - b.index || Number(a.copy) - Number(b.copy))
   const quality = Math.round(num(raw?.quality))
   return {
     reply: str(raw?.reply, 400).replace(/\s*[–—]\s*/g, ", "),
@@ -131,10 +160,32 @@ export async function agentThumb(src: string, maxDim = 512): Promise<{ image: st
   return { image: canvas.toDataURL("image/jpeg", 0.8).split(",")[1] ?? "", width: el.naturalWidth, height: el.naturalHeight }
 }
 
+/** The crop source's own box, mapped through an earlier crop back onto the original photo. */
+export function mapBox(box: AgentBox, through: AgentRect, fullW: number, fullH: number): AgentBox {
+  return {
+    x: (through.x + box.x * through.width) / fullW,
+    y: (through.y + box.y * through.height) / fullH,
+    w: (box.w * through.width) / fullW,
+    h: (box.h * through.height) / fullH,
+  }
+}
+
+/** The largest size of the wanted shape that the cut can fill without stretching, or null when it is big enough. */
+export function fitSize(rect: AgentRect, width: number, height: number): { width: number; height: number } | null {
+  if (rect.width >= width && rect.height >= height) return null
+  const w = Math.max(1, Math.min(width, Math.floor(rect.width)))
+  return { width: w, height: Math.max(1, Math.round((w * height) / width)) }
+}
+
 /** One plain line per photo for the plan the user approves. */
-export function describeSteps(p: AgentPhotoPlan): string[] {
+export function describeSteps(p: AgentPhotoPlan, stretch = false): string[] {
   const steps: string[] = []
-  if (p.size) steps.push(p.size.preset ? `Crop to ${p.size.preset} (${p.size.width} x ${p.size.height})` : `Crop to ${p.size.width} x ${p.size.height}`)
+  if (p.erase.length) steps.push(`Erase ${p.erase.map((e) => e.label).join(" and ")}`)
+  if (p.size) {
+    const name = p.size.preset ? `${p.size.preset} (${p.size.width} x ${p.size.height})` : `${p.size.width} x ${p.size.height}`
+    if (p.fit && !stretch) steps.push(`Crop to the ${p.size.preset ?? `${p.size.width} x ${p.size.height}`} shape at ${p.fit.width} x ${p.fit.height}`)
+    else steps.push(`Crop to ${name}`)
+  }
   if (p.removeBackground) steps.push("Remove background")
   if (p.border === "none") steps.push("Border off")
   else if (p.border !== "keep") steps.push(`${p.border[0]!.toUpperCase()}${p.border.slice(1)} border`)
@@ -142,5 +193,6 @@ export function describeSteps(p: AgentPhotoPlan): string[] {
   else if (p.shadow === "off") steps.push("Shadow off")
   if (p.fileName) steps.push(`Rename to ${p.fileName}`)
   if (p.altText) steps.push("Write alt text")
+  if (p.copy) steps.unshift("New copy")
   return steps
 }
