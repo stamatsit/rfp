@@ -1275,6 +1275,25 @@ const supabase = SUPABASE_URL && (SUPABASE_SERVICE_ROLE_KEY || SUPABASE_ANON_KEY
   ? createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY || SUPABASE_ANON_KEY)
   : null
 
+const TOOLKIT_PLAN_PROMPT = `You plan photo edits for a web image tool. The user gives a goal in plain words and a set of photos. Reply with one JSON object and nothing else.
+
+Shape:
+{"reply": string, "needsAnswer": boolean, "format": "keep"|"webp"|"png"|"jpeg", "quality": number, "finish": "none"|"download", "photos": [{"index": number, "size": {"kind": "keep"|"preset"|"custom", "preset": string, "width": number, "height": number}, "subject": {"x": number, "y": number, "w": number, "h": number}, "removeBackground": boolean, "border": "keep"|"none"|"thin"|"medium"|"thick", "shadow": "keep"|"off"|"on", "fileName": string, "altText": string, "note": string}]}
+
+Rules:
+- "reply" is one or two plain sentences saying what you will do. No dashes used as punctuation.
+- If the goal cannot be planned without one more fact, set "needsAnswer" true, put the single question in "reply", and return "photos": [].
+- Include one entry per photo the goal applies to, using its index. Leave out photos the goal excludes.
+- size: use "preset" with the exact preset name from the list when the goal names a place or shape that matches one. Use "custom" with width and height in pixels when the goal gives numbers or a shape with no matching preset. Use "keep" when the goal does not ask for a new size or shape. Never pick a size the goal did not ask for.
+- subject: the box around what must stay in the picture (faces and the main subject), as fractions of the photo from its top left, each 0 to 1. Always fill it in. Keep faces whole with some room above the head.
+- removeBackground, border, shadow: only when the goal asks. Otherwise false, "keep", "keep".
+- fileName: only when the goal asks for names. Lowercase words joined by hyphens, no extension, describing the photo. Otherwise "".
+- altText: only when the goal asks for alt text or descriptions. Under 125 characters, no "image of". Otherwise "".
+- format: only from the allowed formats, and only when the goal asks for a format or clearly needs one. Otherwise "keep".
+- quality: 1 to 100 only when the goal asks for smaller or higher quality files (smaller files: 60 to 70). Otherwise 0.
+- finish: "download" only when the goal asks to download or export. Otherwise "none".
+- note: a few words on anything worth knowing about this photo, such as it being too small for the size. Otherwise "".`
+
 // OpenAI client — lazy-initialized to avoid cold start overhead on non-AI endpoints
 let _openai: OpenAI | null = null
 function getOpenAI(): OpenAI | null {
@@ -2799,6 +2818,41 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         } catch (err: any) {
           console.error("Alt text generation failed:", err?.message)
           return res.status(500).json({ error: "Alt text generation failed" })
+        }
+      }
+
+      // AI assistant plan (Image Toolkit): turns a plain goal into edit steps the editor runs itself
+      if (path === "/ai/toolkit-plan" && method === "POST") {
+        // Soft launch: one account only (matches ERIC_ONLY in the client's lib/featureAccess.ts)
+        if ((session?.userEmail || "").trim().toLowerCase() !== "eric.yerke@stamats.com") return res.status(403).json({ error: "Not available" })
+        if (!openai) return res.status(503).json({ error: "OpenAI not configured" })
+        const { goal, photos, sizes, formats } = req.body || {}
+        if (typeof goal !== "string" || !goal.trim()) return res.status(400).json({ error: "A goal is required" })
+        if (!Array.isArray(photos) || photos.length < 1 || photos.length > 12) return res.status(400).json({ error: "Send 1 to 12 photos" })
+        if (photos.some((p: any) => !p || typeof p.image !== "string" || p.image.length > 400_000)) return res.status(400).json({ error: "Photo previews are missing or too large" })
+        try {
+          const sizeList = (Array.isArray(sizes) ? sizes : []).slice(0, 80)
+            .map((s: any) => `- ${String(s?.label ?? "").slice(0, 60)} (${Number(s?.width) || 0} x ${Number(s?.height) || 0})`).join("\n")
+          const allowed = (Array.isArray(formats) ? formats : []).filter((f: any) => ["webp", "png", "jpeg"].includes(f))
+          const content: any[] = [{
+            type: "text",
+            text: `Goal: ${goal.trim().slice(0, 1200)}\n\nAllowed formats: ${allowed.join(", ") || "webp"}\n\nPreset sizes:\n${sizeList || "(none)"}\n\nPhotos follow in order.`,
+          }]
+          photos.forEach((p: any, i: number) => {
+            content.push({ type: "text", text: `Photo ${i}: "${String(p.name ?? "").slice(0, 120)}", ${Number(p.width) || 0} x ${Number(p.height) || 0} px` })
+            content.push({ type: "image_url", image_url: { url: `data:image/jpeg;base64,${p.image}`, detail: "low" } })
+          })
+          const completion = await openai.chat.completions.create({
+            model: "gpt-5.6-luna",
+            messages: [{ role: "system", content: TOOLKIT_PLAN_PROMPT }, { role: "user", content }],
+            response_format: { type: "json_object" },
+            max_completion_tokens: 4000,
+          })
+          const plan = JSON.parse(completion.choices[0]?.message?.content || "{}")
+          return res.json({ plan })
+        } catch (err: any) {
+          console.error("Toolkit plan failed:", err?.message)
+          return res.status(500).json({ error: "The assistant could not make a plan" })
         }
       }
 

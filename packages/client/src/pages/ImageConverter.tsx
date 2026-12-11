@@ -54,6 +54,10 @@ import { useToolkitApi, takeToolkitFiles, TOOLKIT_QUEUE_EVENT, type ToolkitHando
 import { LIBRARY_MIME, tidyName, type SavedEdits } from "@/lib/portalLibrary"
 import { toast } from "@/hooks/useToast"
 import { ToolkitSection } from "@/components/image-toolkit/ToolkitSection"
+import { ToolkitAssistant } from "@/components/image-toolkit/ToolkitAssistant"
+import { AGENT_MAX_PHOTOS, agentThumb, cropRectFor, sanitizePlan, type AgentPlan } from "@/lib/toolkitAgent"
+import { useAuth } from "@/contexts/AuthContext"
+import { ERIC_ONLY, canAccess } from "@/lib/featureAccess"
 import { BorderShadowCard } from "@/components/image-toolkit/BorderShadowCard"
 import {
   BACKDROP_COLORS,
@@ -1159,8 +1163,124 @@ export function ImageConverter() {
     orig.src = selected.originalSrc
   }
 
+  // ---- Assistant: the AI plans, the editor does the work ----
+  // Soft launch: staff editor only, and only for the ERIC_ONLY account (the API enforces the same).
+  const { user: staffUser } = useAuth()
+  const assistantAllowed = !isPortal && canAccess(ERIC_ONLY, staffUser?.email)
+  const [assistantOpen, setAssistantOpen] = useState(false)
+  const agentPhotosRef = useRef<ImageItem[]>([])
+  const agentUndoRef = useRef<{ images: ImageItem[]; outputFormat: typeof outputFormat; quality: number; selectedId: typeof selectedId } | null>(null)
+  const agentDownloadRef = useRef<() => void>(() => {})
+
+  const agentPlan = async (goal: string): Promise<AgentPlan> => {
+    const batch = images.slice(0, AGENT_MAX_PHOTOS)
+    agentPhotosRef.current = batch
+    const sizes = presetGroups.flatMap((g) => g.presets.map((s) => ({ label: s.label, width: s.width, height: s.height })))
+    const photos = await Promise.all(batch.map(async (img) => ({ name: img.fileName, ...(await agentThumb(img.src)) })))
+    const headers = await toolkit.headers({ "Content-Type": "application/json" })
+    const res = await fetch(`${toolkit.aiBase}/toolkit-plan`, {
+      method: "POST",
+      credentials: "include",
+      headers,
+      body: JSON.stringify({ goal, photos, sizes, formats: formatChoices }),
+    })
+    if (!res.ok) throw new Error(res.status === 403 ? "The assistant is not turned on for this account." : "The assistant could not make a plan. Try again.")
+    const data = await res.json()
+    const plan = sanitizePlan(data.plan, batch.length, sizes, formatChoices)
+    // Say so up front when a photo will be stretched to reach the size.
+    for (const step of plan.photos) {
+      const src = photos[step.index]
+      if (step.size && src && !step.note && (step.size.width > src.width || step.size.height > src.height)) step.note = "Photo is smaller than this size, so it will look soft."
+    }
+    return plan
+  }
+
+  const agentRun = async (plan: AgentPlan, onStep: (done: number, total: number, label: string) => void) => {
+    agentUndoRef.current = { images, outputFormat, quality, selectedId }
+    const failed: string[] = []
+    let madeCutout = false
+    for (let n = 0; n < plan.photos.length; n++) {
+      const step = plan.photos[n]!
+      const img = agentPhotosRef.current[step.index]
+      if (!img) continue
+      try {
+        const patch: Partial<ImageItem> = {}
+        let src = img.src
+        if (step.size) {
+          onStep(n, plan.photos.length, `Cropping ${img.fileName}...`)
+          const el = await createImage(src)
+          const rect = cropRectFor(el.naturalWidth, el.naturalHeight, step.size.width, step.size.height, step.subject)
+          src = await cropToDataURL(src, rect, step.size.width, step.size.height)
+          Object.assign(patch, {
+            src, cropApplied: true, fixedSize: true, converted: false,
+            naturalWidth: step.size.width, naturalHeight: step.size.height,
+            outputWidth: step.size.width, outputHeight: step.size.height,
+            blockLabel: step.size.preset,
+          })
+        }
+        if (step.removeBackground) {
+          onStep(n, plan.photos.length, `Removing the background of ${img.fileName}...`)
+          // Data URL to blob without fetch: the production CSP blocks fetching data URLs.
+          const [head, b64] = src.split(",")
+          const bin = atob(b64 ?? "")
+          const bytes = new Uint8Array(bin.length)
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+          const cutout = await removeBackground(new Blob([bytes], { type: head?.match(/:(.*?);/)?.[1] ?? "image/png" }))
+          const cutSrc = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader()
+            reader.onload = () => resolve(reader.result as string)
+            reader.onerror = reject
+            reader.readAsDataURL(cutout)
+          })
+          Object.assign(patch, { preBgSrc: src, src: cutSrc, bgRemoved: true, converted: false })
+          src = cutSrc
+          madeCutout = true
+        }
+        if (step.border !== "keep" || step.shadow !== "keep") {
+          const frame = { ...img.frame }
+          if (step.border === "none") frame.borderOn = false
+          else if (step.border !== "keep") Object.assign(frame, { borderOn: true, borderUnit: "percent", borderSize: { thin: 2, medium: 4, thick: 8 }[step.border] })
+          if (step.shadow !== "keep") frame.shadowOn = step.shadow === "on"
+          Object.assign(patch, { frame, converted: false })
+        }
+        if (step.fileName) {
+          const ext = img.fileName.match(/\.[^.]+$/)?.[0] ?? ""
+          patch.fileName = `${step.fileName}${ext}`
+        }
+        if (step.altText) patch.altText = step.altText
+        updateImage(img.id, patch)
+      } catch (err) {
+        console.error("Assistant step failed:", err)
+        failed.push(img.fileName)
+      }
+      onStep(n + 1, plan.photos.length, "")
+    }
+    let format = plan.format ?? outputFormat
+    // A cutout needs transparency, which JPG cannot hold.
+    if (madeCutout && format === "jpeg") format = formatChoices.find((f) => f !== "jpeg") ?? format
+    if (format !== outputFormat) setOutputFormat(format)
+    if (plan.quality) setQuality(plan.quality)
+    if (plan.finish === "download") {
+      // Wait for the edits above to reach the screen, then export what is there.
+      await new Promise((r) => setTimeout(r, 150))
+      agentDownloadRef.current()
+    }
+    return { failed }
+  }
+
+  const agentUndo = () => {
+    const snap = agentUndoRef.current
+    if (!snap) return
+    setImages(snap.images)
+    setOutputFormat(snap.outputFormat)
+    setQuality(snap.quality)
+    setSelectedId(snap.selectedId)
+    agentUndoRef.current = null
+  }
+
   // ---- Download all (ZIP) ----
 
+  agentDownloadRef.current = () => { void handleDownloadAll() }
   const handleDownloadAll = async () => {
     setConverting(true)
     setConvertProgress(0)
@@ -2253,6 +2373,17 @@ export function ImageConverter() {
                         )}
             </div>
             {tourButton}
+            {assistantAllowed && (
+              <button
+                type="button"
+                data-assistant-open
+                onClick={() => setAssistantOpen(true)}
+                className="flex items-center gap-1.5 h-9 px-3 rounded-[10px] text-[13px] font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              >
+                <Sparkles size={14} />
+                Assistant
+              </button>
+            )}
             {!isPortal && (
               <button
                 type="button"
@@ -3702,6 +3833,16 @@ export function ImageConverter() {
       />
       )}
 
+      {assistantOpen && assistantAllowed && (
+        <ToolkitAssistant
+          photos={images.map((img) => ({ name: img.fileName, src: img.src }))}
+          photoLimit={AGENT_MAX_PHOTOS}
+          onClose={() => setAssistantOpen(false)}
+          onPlan={agentPlan}
+          onRun={agentRun}
+          onUndo={agentUndo}
+        />
+      )}
       {tourStage === "welcome" && <ToolkitWelcome onStart={startTour} onSkip={() => { markTourSeen(); setTourStage("off") }} />}
       {tourStage === "tour" && selected && <ToolkitTour steps={tourSteps} onClose={endTour} />}
 
